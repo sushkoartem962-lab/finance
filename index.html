@@ -52,7 +52,7 @@
   --radius-xl: 28px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --tab-height: calc(64px + var(--safe-bottom));
+  --tab-height: calc(62px + max(14px, var(--safe-bottom)));
   --glass-bg: rgba(242, 242, 247, 0.78);
   --glass-surface: rgba(255, 255, 255, 0.82);
   --hero-bg: linear-gradient(145deg, #1C1C1E 0%, #142B24 55%, #0F3A2C 100%);
@@ -1087,22 +1087,32 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   margin-top: 7px;
 }
 
-/* TAB BAR (iOS Translucent) */
+/* TAB BAR (Floating Island — iOS Glass Pill) */
 .tab-bar {
   position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: var(--tab-height);
-  padding-bottom: var(--safe-bottom);
-  background: var(--glass-surface);
-  backdrop-filter: saturate(190%) blur(26px);
-  -webkit-backdrop-filter: saturate(190%) blur(26px);
-  border-top: 0.5px solid var(--border);
+  bottom: max(14px, var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 32px);
+  max-width: 428px;
+  height: 62px;
+  padding: 5px;
+  gap: 4px;
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: saturate(200%) blur(28px);
+  -webkit-backdrop-filter: saturate(200%) blur(28px);
+  border: 0.5px solid rgba(60, 60, 67, 0.14);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.04), inset 0 0.5px 0 rgba(255, 255, 255, 0.75);
   z-index: 100;
   display: flex;
   align-items: stretch;
   touch-action: manipulation;
+}
+[data-theme="dark"] .tab-bar {
+  background: rgba(28, 28, 30, 0.84);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
 }
 .tab-btn {
   flex: 1;
@@ -1110,20 +1120,24 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   border: none;
+  border-radius: 26px;
   background: transparent;
   cursor: pointer;
   color: var(--text-3);
-  transition: color 0.18s ease, transform 0.15s ease;
+  transition: color 0.18s ease, background-color 0.2s ease, transform 0.15s ease;
   font-family: inherit;
   touch-action: manipulation;
 }
-.tab-btn:active { transform: scale(0.92); }
-.tab-btn svg { width: 23px; height: 23px; stroke-width: 1.9; }
-.tab-btn-label { font-size: 10.5px; font-weight: 500; letter-spacing: 0.005em; }
-.tab-btn.active { color: var(--blue); }
-.tab-btn.active svg { stroke-width: 2.3; }
+.tab-btn:active { transform: scale(0.93); }
+.tab-btn svg { width: 21px; height: 21px; stroke-width: 1.9; }
+.tab-btn-label { font-size: 10px; font-weight: 600; letter-spacing: 0.005em; line-height: 1.1; }
+.tab-btn.active {
+  color: var(--blue);
+  background: var(--blue-soft);
+}
+.tab-btn.active svg { stroke-width: 2.25; }
 
 /* FAB */
 .fab {
@@ -1554,14 +1568,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     border-right: 0.5px solid var(--border);
     min-height: 100vh;
     box-shadow: var(--shadow-xl);
-  }
-  .tab-bar {
-    max-width: 460px;
-    left: 50%;
-    transform: translateX(-50%);
-    border-radius: 22px 22px 0 0;
-    border-left: 0.5px solid var(--border);
-    border-right: 0.5px solid var(--border);
   }
   .fab { right: calc(50% - 212px); }
   .modal-sheet {
