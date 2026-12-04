@@ -893,6 +893,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
   touch-action: pan-y;
+}
+.list-item-wrapper.swiping .list-item-inner {
   will-change: transform;
 }
 .list-item-inner.surface-2 {
@@ -1100,6 +1102,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   z-index: 100;
   display: flex;
   align-items: stretch;
+  touch-action: manipulation;
 }
 .tab-btn {
   flex: 1;
@@ -1114,6 +1117,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   color: var(--text-3);
   transition: color 0.18s ease, transform 0.15s ease;
   font-family: inherit;
+  touch-action: manipulation;
 }
 .tab-btn:active { transform: scale(0.92); }
 .tab-btn svg { width: 23px; height: 23px; stroke-width: 1.9; }
@@ -1931,7 +1935,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
     <div class="search-bar">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-      <input type="text" id="history-search" placeholder="Поиск по категории, заметке, сумме..." oninput="renderHistory()">
+      <input type="text" id="history-search" placeholder="Поиск по категории, заметке, сумме..." oninput="onHistorySearchInput()">
     </div>
 
     <div class="segmented" id="history-type-seg">
@@ -1942,8 +1946,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     </div>
 
     <div class="history-filters-row">
-      <select class="select" id="history-category-filter" onchange="renderHistory()"><option value="all">Все категории</option></select>
-      <select class="select" id="history-account-filter" onchange="renderHistory()"><option value="all">Все счета</option></select>
+      <select class="select" id="history-category-filter" onchange="renderHistory(true)"><option value="all">Все категории</option></select>
+      <select class="select" id="history-account-filter" onchange="renderHistory(true)"><option value="all">Все счета</option></select>
     </div>
 
     <div id="history-summary-container"></div>
@@ -2117,7 +2121,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
       </div>
     </div>
 
-    <div style="text-align:center;padding:18px 0 24px;color:var(--text-3);font-size:12px">FinTracker v5.1 • Swipe-First UI</div>
+    <div style="text-align:center;padding:18px 0 24px;color:var(--text-3);font-size:12px">FinTracker v5.2 • Swipe-First UI</div>
   </div>
 </div>
 
@@ -2223,7 +2227,7 @@ const icons = {
   check: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
 };
 
-/* ============ UNIVERSAL SWIPE ENGINE (TOUCH + DESKTOP MOUSE) ============ */
+/* ============ UNIVERSAL SWIPE ENGINE (DELEGATED — LOW MEMORY) ============ */
 function wrapSwipeItem({ innerHtml, actionsHtml, actionCount = 2, wrapperClass = '', innerClass = '', onClickAttr = '' }) {
   const maxW = actionCount * 60;
   return `<div class="list-item-wrapper ${wrapperClass}" data-swipe-width="${maxW}">
@@ -2254,53 +2258,62 @@ function handleSwipeRowTap(innerEl, cb) {
   if (typeof cb === 'function') cb();
 }
 
-function attachSwipe(w) {
-  if (!w || w.dataset.swipeBound === '1') return;
-  w.dataset.swipeBound = '1';
+function bindSwipes() {}
 
-  const inn = w.querySelector('.list-item-inner');
-  if (!inn) return;
+function initSwipeHandlers() {
+  let activeWrap = null;
+  let activeInn = null;
+  let sx = 0, sy = 0, startOffset = 0, cx = 0, maxW = 120;
+  let horiz = null, moved = false, dragging = false;
 
-  const getMaxW = () => parseInt(w.dataset.swipeWidth, 10) || (w.querySelectorAll('.swipe-btn').length * 60) || 120;
-  let sx = 0, sy = 0, startOffset = 0, cx = 0, active = false, horiz = null, moved = false;
+  const getMaxW = w => parseInt(w.dataset.swipeWidth, 10) || (w.querySelectorAll('.swipe-btn').length * 60) || 120;
 
   const startDrag = (clientX, clientY, target) => {
-    if (target.closest('.swipe-actions, select, input, textarea')) return false;
-    const maxW = getMaxW();
+    const w = target.closest('.list-item-wrapper');
+    if (!w || target.closest('.swipe-actions, select, input, textarea')) return false;
+    const inn = w.querySelector('.list-item-inner');
+    if (!inn) return false;
+
+    activeWrap = w;
+    activeInn = inn;
+    maxW = getMaxW(w);
     sx = clientX;
     sy = clientY;
     startOffset = w.classList.contains('swiped') ? -maxW : 0;
     cx = startOffset;
-    active = true;
     horiz = null;
     moved = false;
+    dragging = true;
     inn.style.transition = 'none';
     return true;
   };
 
   const moveDrag = (clientX, clientY) => {
-    if (!active) return;
+    if (!dragging || !activeWrap || !activeInn) return;
     const dx = clientX - sx;
     const dy = clientY - sy;
     if (horiz === null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
       horiz = Math.abs(dx) > Math.abs(dy);
     }
     if (!horiz) return;
-    const maxW = getMaxW();
     moved = true;
-    w.classList.add('swiping');
+    activeWrap.classList.add('swiping');
     cx = Math.min(0, Math.max(-maxW, startOffset + dx));
-    inn.style.transform = `translateX(${cx}px)`;
+    activeInn.style.transform = `translateX(${cx}px)`;
   };
 
   const endDrag = () => {
-    if (!active) return;
-    active = false;
+    if (!dragging || !activeWrap || !activeInn) return;
+    const w = activeWrap;
+    const inn = activeInn;
+    dragging = false;
+    activeWrap = null;
+    activeInn = null;
+
     inn.style.transition = 'transform .24s cubic-bezier(0.22, 1, 0.36, 1)';
     w.classList.remove('swiping');
     if (!moved) return;
 
-    const maxW = getMaxW();
     inn.dataset.justSwiped = '1';
     setTimeout(() => { inn.dataset.justSwiped = ''; }, 260);
 
@@ -2316,20 +2329,20 @@ function attachSwipe(w) {
     }
   };
 
-  // Touch events (iOS / Android)
-  w.addEventListener('touchstart', e => {
+  document.addEventListener('touchstart', e => {
     if (e.touches.length !== 1) return;
     startDrag(e.touches[0].clientX, e.touches[0].clientY, e.target);
   }, { passive: true });
-  w.addEventListener('touchmove', e => {
-    if (!active || e.touches.length !== 1) return;
+
+  document.addEventListener('touchmove', e => {
+    if (!dragging || e.touches.length !== 1) return;
     moveDrag(e.touches[0].clientX, e.touches[0].clientY);
   }, { passive: true });
-  w.addEventListener('touchend', endDrag, { passive: true });
-  w.addEventListener('touchcancel', endDrag, { passive: true });
 
-  // Mouse drag support (Desktop)
-  w.addEventListener('mousedown', e => {
+  document.addEventListener('touchend', endDrag, { passive: true });
+  document.addEventListener('touchcancel', endDrag, { passive: true });
+
+  document.addEventListener('mousedown', e => {
     if (e.button !== 0) return;
     if (!startDrag(e.clientX, e.clientY, e.target)) return;
     const onMouseMove = ev => moveDrag(ev.clientX, ev.clientY);
@@ -2341,14 +2354,7 @@ function attachSwipe(w) {
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
   });
-}
 
-function bindSwipes(container) {
-  if (!container) return;
-  container.querySelectorAll('.list-item-wrapper').forEach(attachSwipe);
-}
-
-function initSwipeHandlers() {
   document.addEventListener('click', e => {
     if (!e.target.closest('.list-item-wrapper')) {
       closeAllSwipes();
@@ -2482,7 +2488,7 @@ function renderTabIfNeeded(tab, force = false) {
   if (tab === 'dashboard') renderDashboard();
   else if (tab === 'accounts') { renderAccounts(); initAccountsChart(); renderGoals(); }
   else if (tab === 'analytics') initAnalytics();
-  else if (tab === 'history') renderHistory();
+  else if (tab === 'history') renderHistory(false);
   else if (tab === 'settings') renderSettings();
 }
 
@@ -2659,6 +2665,7 @@ function closePinScreen() {
   pinMode = null;
   pinBuffer = '';
   pinTempFirst = '';
+  lastHiddenAt = 0;
   document.getElementById('pin-lock-screen').classList.remove('active');
   if (!document.getElementById('app-modal')?.classList.contains('active')) {
     document.documentElement.classList.remove('modal-open');
@@ -2815,8 +2822,12 @@ function handlePinComplete() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     lastHiddenAt = Date.now();
-  } else if (hasPin() && lastHiddenAt > 0 && (Date.now() - lastHiddenAt) > 60000 && !pinMode) {
-    lockWithPin();
+  } else {
+    const elapsed = lastHiddenAt > 0 ? Date.now() - lastHiddenAt : 0;
+    lastHiddenAt = 0;
+    if (hasPin() && elapsed > 60000 && !pinMode) {
+      lockWithPin();
+    }
   }
 });
 
@@ -3671,10 +3682,21 @@ function modifyAccountBalance(av, d, skipRateCheck = false) {
   return { accType: at, accId: ai, tokenId: ti, coin: c, currency: cur };
 }
 
-/* ============ NAVIGATION (LAZY RENDERING) ============ */
+/* ============ NAVIGATION (INSTANT TAP + LAZY RENDERING) ============ */
+let tabRenderRaf = 0;
+
 function switchTab(tab, btn) {
   closeAllSwipes();
+  const prevTab = activeTab;
   activeTab = tab;
+
+  if (prevTab === 'history' && tab !== 'history' && historyVisibleCount > HISTORY_PAGE_SIZE) {
+    historyVisibleCount = HISTORY_PAGE_SIZE;
+    dirtyTabs.history = true;
+    const hList = document.getElementById('full-history-list');
+    if (hList) hList.innerHTML = '';
+  }
+
   document.querySelectorAll('.tab-content').forEach(e => e.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(e => e.classList.remove('active'));
   const target = document.getElementById('tab-' + tab);
@@ -3684,9 +3706,19 @@ function switchTab(tab, btn) {
     const b = document.querySelector(`.tab-btn[data-tab="${tab}"]`);
     if (b) b.classList.add('active');
   }
+
   haptic(6);
-  renderTabIfNeeded(tab, tab === 'accounts' && !charts.accounts);
   window.scrollTo(0, 0);
+
+  const forceAccounts = tab === 'accounts' && !charts.accounts;
+  if (dirtyTabs[tab] || forceAccounts) {
+    cancelAnimationFrame(tabRenderRaf);
+    tabRenderRaf = requestAnimationFrame(() => {
+      if (activeTab === tab) {
+        renderTabIfNeeded(tab, forceAccounts);
+      }
+    });
+  }
 }
 
 /* ============ DASHBOARD ============ */
@@ -3784,16 +3816,18 @@ function renderDashboard() {
     bc.style.display = 'none';
   }
 
-  // Последние операции — действия строго по свайпу влево
+  const accNameMap = buildAccountNameMap();
   const rc = [...state.transactions].sort((a, b) => {
-    const d = parseLocalDate(b.date) - parseLocalDate(a.date);
-    return d !== 0 ? d : b.id - a.id;
+    const da = a.date || '';
+    const db = b.date || '';
+    if (db !== da) return db > da ? 1 : -1;
+    return (b.id || 0) - (a.id || 0);
   }).slice(0, 5);
   const re = document.getElementById('recent-transactions-list');
   re.innerHTML = rc.length === 0
     ? `<div class="empty-state"><div class="empty-state-icon">${icons.empty}</div><div class="empty-state-title">Пока нет операций</div><div class="empty-state-text">Нажмите +, чтобы записать первую</div></div>`
     : rc.map(t => wrapSwipeItem({
-        innerHtml: renderTxItem(t, false),
+        innerHtml: renderTxItem(t, false, accNameMap),
         actionCount: 2,
         onClickAttr: `handleSwipeRowTap(this,()=>showTransactionModal(${t.id}))`,
         actionsHtml: `
@@ -3874,9 +3908,28 @@ function renderDashboard() {
   }
 }
 
-function renderTxItem(t, hideDate = false) {
-  const d = parseLocalDate(t.date);
-  const ds = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+const fmtShortDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
+const fmtHistoryDay = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', weekday: 'short' });
+
+function buildAccountNameMap() {
+  const map = new Map();
+  for (let i = 0; i < state.accounts.length; i++) {
+    const a = state.accounts[i];
+    if (a.type === 'fiat') {
+      map.set(`fiat_${a.id}`, a.name);
+    } else if (a.type === 'crypto_wallet' && a.tokens) {
+      for (let j = 0; j < a.tokens.length; j++) {
+        const tk = a.tokens[j];
+        map.set(`crypto_${a.id}_${tk.id}`, `${a.name} • ${tk.coin}`);
+      }
+    }
+  }
+  return map;
+}
+
+function renderTxItem(t, hideDate = false, accNameMap = null) {
+  const ds = hideDate ? '' : fmtShortDate.format(parseLocalDate(t.date));
+  const getAccName = key => accNameMap ? accNameMap.get(key) : findAccountByKey(key)?.name;
   let ic = '', ti = '', su = '', am = '', subAm = '', cl = '';
 
   if (t.type === 'transfer' && t.transferDetails) {
@@ -3884,9 +3937,9 @@ function renderTxItem(t, hideDate = false) {
     cl = 'transfer';
     ti = 'Перевод';
     const td = t.transferDetails;
-    const fa = findAccountByKey(td.from);
-    const ta = findAccountByKey(td.to);
-    su = `${hideDate ? '' : ds + ' • '}${fa ? escapeHTML(fa.name) : '?'} → ${ta ? escapeHTML(ta.name) : '?'}`;
+    const faName = getAccName(td.from);
+    const taName = getAccName(td.to);
+    su = `${hideDate ? '' : ds + ' • '}${faName ? escapeHTML(faName) : '?'} → ${taName ? escapeHTML(taName) : '?'}`;
     const af = td.amountFrom ?? td.amount;
     const at = td.amountTo ?? td.amount;
     const uf = td.unitFrom || getAccountUnitInfo(td.from).unit;
@@ -3907,8 +3960,7 @@ function renderTxItem(t, hideDate = false) {
       const accKey = t.accountDetails.type === 'fiat'
         ? `fiat_${t.accountDetails.accId}`
         : `crypto_${t.accountDetails.accId}_${t.accountDetails.tokenId}`;
-      const accObj = findAccountByKey(accKey);
-      const accLabel = accObj ? accObj.name : (t.accountDetails.coin || 'RUB');
+      const accLabel = getAccName(accKey) || (t.accountDetails.coin || 'RUB');
       su += (su ? ' • ' : '') + `${t.accountDetails.type === 'fiat' ? '💳' : '🪙'} ${escapeHTML(accLabel)}`;
     }
     const r = getTxRub(t);
@@ -4864,100 +4916,114 @@ function removeBudgetByIndex(idx) {
   }
 }
 
-/* ============ HISTORY (SWIPE-FIRST) ============ */
+/* ============ HISTORY (PAGINATED + FAST SORT) ============ */
+const HISTORY_PAGE_SIZE = 50;
+let historyVisibleCount = HISTORY_PAGE_SIZE;
+let historyFilteredCache = [];
+let historyAccMapCache = null;
+let historySearchTimer = null;
+
+function onHistorySearchInput() {
+  clearTimeout(historySearchTimer);
+  historySearchTimer = setTimeout(() => renderHistory(true), 120);
+}
+
 function setHistoryTypeFilter(type, btn) {
   historyTypeFilter = type;
   document.querySelectorAll('#history-type-seg .segmented-btn').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
-  renderHistory();
+  renderHistory(true);
 }
 
-function formatHistoryDayLabel(dateStr) {
-  const today = getLocalDate();
-  const y = new Date();
-  y.setDate(y.getDate() - 1);
-  const yesterday = getLocalDate(y);
-  const d = parseLocalDate(dateStr);
-  const base = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'short' });
-  if (dateStr === today) return `Сегодня • ${base}`;
-  if (dateStr === yesterday) return `Вчера • ${base}`;
+function formatHistoryDayLabel(dateStr, todayStr, yesterdayStr) {
+  const base = fmtHistoryDay.format(parseLocalDate(dateStr));
+  if (dateStr === todayStr) return `Сегодня • ${base}`;
+  if (dateStr === yesterdayStr) return `Вчера • ${base}`;
   return base;
 }
 
-function renderHistory() {
-  const s = (document.getElementById('history-search')?.value || '').toLowerCase().trim();
-  const fCat = document.getElementById('history-category-filter')?.value || 'all';
-  const fAcc = document.getElementById('history-account-filter')?.value || 'all';
+function renderHistory(resetLimit = true) {
+  if (resetLimit) historyVisibleCount = HISTORY_PAGE_SIZE;
 
+  const s = (document.getElementById('history-search')?.value || '').toLowerCase().trim();
   const fe = document.getElementById('history-category-filter');
+  const fae = document.getElementById('history-account-filter');
+  const fCat = fe?.value || 'all';
+  const fAcc = fae?.value || 'all';
+
   if (fe) {
     const uc = new Set();
     state.transactions.forEach(t => { if (t.type === 'transfer') uc.add('Перевод'); else if (t.category) uc.add(t.category); });
-    const cv = fe.value;
-    fe.innerHTML = '<option value="all">Все категории</option>' + [...uc].sort().map(c => `<option value="${escapeHTML(c)}" ${c === cv ? 'selected' : ''}>${escapeHTML(c)}</option>`).join('');
+    fe.innerHTML = '<option value="all">Все категории</option>' + [...uc].sort().map(c => `<option value="${escapeHTML(c)}" ${c === fCat ? 'selected' : ''}>${escapeHTML(c)}</option>`).join('');
   }
 
-  const fae = document.getElementById('history-account-filter');
   if (fae) {
-    const cv = fae.value;
     let opts = '<option value="all">Все счета</option>';
     state.accounts.forEach(a => {
       if (a.type === 'fiat') {
         const k = `fiat_${a.id}`;
-        opts += `<option value="${k}" ${k === cv ? 'selected' : ''}>💳 ${escapeHTML(a.name)}</option>`;
+        opts += `<option value="${k}" ${k === fAcc ? 'selected' : ''}>💳 ${escapeHTML(a.name)}</option>`;
       } else if (a.type === 'crypto_wallet') {
         (a.tokens || []).forEach(tk => {
           const k = `crypto_${a.id}_${tk.id}`;
-          opts += `<option value="${k}" ${k === cv ? 'selected' : ''}>🪙 ${escapeHTML(a.name)} (${escapeHTML(tk.coin)})</option>`;
+          opts += `<option value="${k}" ${k === fAcc ? 'selected' : ''}>🪙 ${escapeHTML(a.name)} (${escapeHTML(tk.coin)})</option>`;
         });
       }
     });
     fae.innerHTML = opts;
   }
 
-  let list = [...state.transactions];
-  if (historyTypeFilter !== 'all') list = list.filter(t => t.type === historyTypeFilter);
-  if (fCat && fCat !== 'all') list = list.filter(t => fCat === 'Перевод' ? t.type === 'transfer' : t.category === fCat);
-  if (fAcc && fAcc !== 'all') {
+  let list = state.transactions;
+  if (historyTypeFilter !== 'all' || (fCat && fCat !== 'all') || (fAcc && fAcc !== 'all') || s) {
     list = list.filter(t => {
-      if (t.type === 'transfer' && t.transferDetails) return t.transferDetails.from === fAcc || t.transferDetails.to === fAcc;
-      if (t.accountDetails) {
-        const k = t.accountDetails.type === 'fiat'
-          ? `fiat_${t.accountDetails.accId}`
-          : `crypto_${t.accountDetails.accId}_${t.accountDetails.tokenId}`;
-        return k === fAcc;
+      if (historyTypeFilter !== 'all' && t.type !== historyTypeFilter) return false;
+      if (fCat && fCat !== 'all') {
+        if (fCat === 'Перевод' ? t.type !== 'transfer' : t.category !== fCat) return false;
       }
-      return false;
+      if (fAcc && fAcc !== 'all') {
+        if (t.type === 'transfer' && t.transferDetails) {
+          if (t.transferDetails.from !== fAcc && t.transferDetails.to !== fAcc) return false;
+        } else if (t.accountDetails) {
+          const k = t.accountDetails.type === 'fiat'
+            ? `fiat_${t.accountDetails.accId}`
+            : `crypto_${t.accountDetails.accId}_${t.accountDetails.tokenId}`;
+          if (k !== fAcc) return false;
+        } else {
+          return false;
+        }
+      }
+      if (s) {
+        const hay = `${t.category || ''} ${t.note || ''} ${t.type || ''} ${t.amount ?? ''} ${Math.round(getTxRub(t))}`.toLowerCase();
+        if (!hay.includes(s)) return false;
+      }
+      return true;
     });
-  }
-  if (s) {
-    list = list.filter(t => [t.category, t.note, t.type, t.amount, Math.round(getTxRub(t))].filter(Boolean).join(' ').toLowerCase().includes(s));
+  } else {
+    list = [...list];
   }
 
   list.sort((a, b) => {
-    const d = parseLocalDate(b.date) - parseLocalDate(a.date);
-    return d !== 0 ? d : b.id - a.id;
+    const da = a.date || '';
+    const db = b.date || '';
+    if (db !== da) return db > da ? 1 : -1;
+    return (b.id || 0) - (a.id || 0);
   });
 
   const sumEl = document.getElementById('history-summary-container');
   const el = document.getElementById('full-history-list');
   if (!list.length) {
+    historyFilteredCache = [];
     if (sumEl) sumEl.innerHTML = '';
     el.innerHTML = `<div class="card card-elevated"><div class="empty-state"><div class="empty-state-icon">${icons.empty}</div><div class="empty-state-title">Ничего не найдено</div><div class="empty-state-text">Попробуйте изменить фильтры или запрос</div></div></div>`;
     return;
   }
 
   let totalInc = 0, totalExp = 0;
-  const groups = {};
-  list.forEach(t => {
-    const r = getTxRub(t);
-    if (t.type === 'income') totalInc += r;
-    if (t.type === 'expense') totalExp += r;
-    if (!groups[t.date]) groups[t.date] = { items: [], net: 0 };
-    groups[t.date].items.push(t);
-    if (t.type === 'income') groups[t.date].net += r;
-    else if (t.type === 'expense') groups[t.date].net -= r;
-  });
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i];
+    if (t.type === 'income') totalInc += getTxRub(t);
+    else if (t.type === 'expense') totalExp += getTxRub(t);
+  }
 
   if (sumEl) {
     sumEl.innerHTML = `<div class="history-summary-bar">
@@ -4969,12 +5035,50 @@ function renderHistory() {
     </div>`;
   }
 
-  el.innerHTML = Object.keys(groups).map(date => {
-    const g = groups[date];
+  historyFilteredCache = list;
+  historyAccMapCache = buildAccountNameMap();
+  renderHistoryPage();
+}
+
+function renderHistoryPage() {
+  const el = document.getElementById('full-history-list');
+  const list = historyFilteredCache;
+  if (!el || !list.length) return;
+
+  let sliceEnd = Math.min(list.length, historyVisibleCount);
+  if (sliceEnd > 0 && sliceEnd < list.length) {
+    const boundaryDate = list[sliceEnd - 1].date;
+    while (sliceEnd < list.length && list[sliceEnd].date === boundaryDate) {
+      sliceEnd++;
+    }
+  }
+  historyVisibleCount = sliceEnd;
+
+  const groups = new Map();
+  for (let i = 0; i < sliceEnd; i++) {
+    const t = list[i];
+    const r = getTxRub(t);
+    let g = groups.get(t.date);
+    if (!g) {
+      g = { items: [], net: 0 };
+      groups.set(t.date, g);
+    }
+    g.items.push(t);
+    if (t.type === 'income') g.net += r;
+    else if (t.type === 'expense') g.net -= r;
+  }
+
+  const todayStr = getLocalDate();
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  const yesterdayStr = getLocalDate(y);
+
+  let html = '';
+  groups.forEach((g, date) => {
     const netStr = g.net === 0 ? '0\u00A0₽' : `${g.net > 0 ? '+' : ''}${fmt(g.net)}\u00A0₽`;
     const netColor = g.net > 0 ? 'var(--accent)' : g.net < 0 ? 'var(--text-2)' : 'var(--text-3)';
     const itemsHtml = g.items.map(t => wrapSwipeItem({
-      innerHtml: renderTxItem(t, true),
+      innerHtml: renderTxItem(t, true, historyAccMapCache),
       actionCount: 2,
       onClickAttr: `handleSwipeRowTap(this,()=>showTransactionModal(${t.id}))`,
       actionsHtml: `
@@ -4982,16 +5086,27 @@ function renderHistory() {
         <button type="button" class="swipe-btn delete" onclick="event.stopPropagation();closeAllSwipes();confirmDeleteTransaction(${t.id})" aria-label="Удалить">${icons.delete}</button>
       `
     })).join('');
-    return `<div class="history-day-group">
+    html += `<div class="history-day-group">
       <div class="history-day-header">
-        <span class="history-day-date">${formatHistoryDayLabel(date)}</span>
+        <span class="history-day-date">${formatHistoryDayLabel(date, todayStr, yesterdayStr)}</span>
         <span class="history-day-total sensitive-val" style="color:${netColor}">${netStr}</span>
       </div>
       <div class="history-day-list">${itemsHtml}</div>
     </div>`;
-  }).join('');
+  });
 
-  bindSwipes(el);
+  const remaining = list.length - sliceEnd;
+  if (remaining > 0) {
+    const nextBatch = Math.min(HISTORY_PAGE_SIZE, remaining);
+    html += `<button type="button" class="btn btn-secondary mb-3" onclick="loadMoreHistory()">Показать ещё ${nextBatch} (осталось ${remaining})</button>`;
+  }
+
+  el.innerHTML = html;
+}
+
+function loadMoreHistory() {
+  historyVisibleCount += HISTORY_PAGE_SIZE;
+  renderHistoryPage();
 }
 
 function confirmDeleteTransaction(id) {
