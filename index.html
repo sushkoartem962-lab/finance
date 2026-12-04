@@ -1139,27 +1139,39 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 .tab-btn.active svg { stroke-width: 2.25; }
 
-/* FAB */
+/* FAB (Embedded Center Action) */
+.tab-bar {
+  padding: 6px;
+  gap: 3px;
+}
+.tab-btn {
+  min-width: 0;
+  padding: 0 2px;
+  border-radius: 25px;
+}
 .fab {
-  position: fixed;
-  bottom: calc(var(--tab-height) + 16px);
-  right: 18px;
-  width: 56px;
-  height: 56px;
+  flex: 0 0 50px;
+  width: 50px;
+  height: 50px;
+  margin: 0 3px;
+  align-self: center;
   border-radius: 50%;
   background: var(--blue);
   color: #fff;
   border: none;
   cursor: pointer;
-  z-index: 99;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: none;
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: 0 4px 12px rgba(0, 122, 255, 0.32);
+  touch-action: manipulation;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.15s ease;
 }
-.fab:active { transform: scale(0.9); }
-.fab svg { width: 26px; height: 26px; stroke-width: 2.5; }
+[data-theme="dark"] .fab {
+  box-shadow: 0 4px 14px rgba(10, 132, 255, 0.4);
+}
+.fab:active { transform: scale(0.88); opacity: 0.9; }
+.fab svg { width: 24px; height: 24px; stroke-width: 2.6; }
 
 /* iOS BOTTOM SHEET MODAL (DRAG TO DISMISS) */
 .modal-overlay {
@@ -1569,7 +1581,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     min-height: 100vh;
     box-shadow: var(--shadow-xl);
   }
-  .fab { right: calc(50% - 212px); }
   .modal-sheet {
     border-radius: 26px;
     margin: auto;
@@ -2141,6 +2152,9 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="3"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
     <span class="tab-btn-label">Счета</span>
   </button>
+  <button class="fab" id="fab" style="display:none" onclick="showTransactionModal()" aria-label="Добавить операцию">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+  </button>
   <button class="tab-btn" onclick="switchTab('analytics',this)" data-tab="analytics">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/></svg>
     <span class="tab-btn-label">Аналитика</span>
@@ -2150,10 +2164,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     <span class="tab-btn-label">История</span>
   </button>
 </div>
-
-<button class="fab" id="fab" style="display:none" onclick="showTransactionModal()" aria-label="Добавить операцию">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-</button>
 
 <div class="modal-overlay" id="app-modal" onclick="if(event.target===this)hideModal()">
   <div class="modal-sheet" id="modal-sheet" role="dialog" aria-modal="true">
