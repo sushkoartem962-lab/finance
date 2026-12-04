@@ -2034,6 +2034,17 @@ input[type="date"]::-webkit-calendar-picker-indicator {
           </div>
           <div class="settings-item-right"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></div>
         </div>
+        <div class="settings-item" id="settings-bio-row" style="display:none;cursor:default">
+          <div class="settings-item-icon green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/><path d="M12 9v3h-1"/></svg></div>
+          <div class="settings-item-body">
+            <div class="settings-item-title">Вход по Face ID / Touch ID</div>
+            <div class="settings-item-sub" id="bio-status-sub">Быстрая разблокировка биометрией</div>
+          </div>
+          <label class="ios-switch">
+            <input type="checkbox" id="settings-bio-switch" onchange="handleBioSwitch(this.checked)">
+            <span class="ios-slider"></span>
+          </label>
+        </div>
       </div>
     </div>
 
@@ -2581,6 +2592,8 @@ function updateCurrencyPills() {
 
 /* ============ PIN LOCK ENGINE (MOBILE-OPTIMIZED) ============ */
 const PIN_STORAGE_KEY = 'fintracker_pin_hash_v1';
+const BIO_STORAGE_KEY = 'fintracker_bio_cred_v1';
+const FACE_ID_SVG = '<svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01"/><path d="M15 9h.01"/><path d="M12 9v3h-1"/></svg>';
 let pinMode = null;
 let pinBuffer = '';
 let pinTempFirst = '';
@@ -2588,6 +2601,22 @@ let lastHiddenAt = 0;
 let pinErrorTimer = null;
 let pinCompleteTimer = null;
 let pinKeypadReady = false;
+let bioSupported = false;
+let bioInFlight = false;
+
+function bufToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function b64ToBuf(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
 
 function hashPin(pin) {
   let h = 2166136261;
@@ -2603,6 +2632,23 @@ function hasPin() {
   return !!localStorage.getItem(PIN_STORAGE_KEY);
 }
 
+function hasBiometric() {
+  return hasPin() && !!localStorage.getItem(BIO_STORAGE_KEY);
+}
+
+async function initBiometricSupport() {
+  if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials) {
+    bioSupported = false;
+    return;
+  }
+  try {
+    bioSupported = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch (e) {
+    bioSupported = false;
+  }
+  syncPinUI();
+}
+
 function syncPinUI() {
   const enabled = hasPin();
   const lockBtn = document.getElementById('lock-now-btn');
@@ -2613,6 +2659,98 @@ function syncPinUI() {
   if (sub) sub.textContent = enabled ? 'Включена (автоблокировка через 1 мин)' : 'Выключена (локально на устройстве)';
   const chRow = document.getElementById('settings-pin-change-row');
   if (chRow) chRow.style.display = enabled ? 'flex' : 'none';
+
+  const bioRow = document.getElementById('settings-bio-row');
+  const bioSw = document.getElementById('settings-bio-switch');
+  const bioSub = document.getElementById('bio-status-sub');
+  if (bioRow) bioRow.style.display = (enabled && bioSupported) ? 'flex' : 'none';
+  if (bioSw) bioSw.checked = hasBiometric();
+  if (bioSub) bioSub.textContent = hasBiometric() ? 'Активно для быстрого входа' : 'Быстрая разблокировка биометрией';
+}
+
+async function handleBioSwitch(checked) {
+  if (!checked) {
+    localStorage.removeItem(BIO_STORAGE_KEY);
+    syncPinUI();
+    showToast('Вход по Face ID отключён', 'info');
+    return;
+  }
+  if (!bioSupported) {
+    syncPinUI();
+    showToast('Биометрия недоступна в этом браузере', 'warning');
+    return;
+  }
+  try {
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const userId = crypto.getRandomValues(new Uint8Array(16));
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: 'FinTracker' },
+        user: {
+          id: userId,
+          name: (currentUser && currentUser.email) || 'fintracker-user',
+          displayName: 'FinTracker'
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 }
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required',
+          residentKey: 'discouraged'
+        },
+        attestation: 'none',
+        timeout: 60000
+      }
+    });
+    if (cred && cred.rawId) {
+      localStorage.setItem(BIO_STORAGE_KEY, bufToB64(cred.rawId));
+      syncPinUI();
+      showToast('Face ID / Touch ID подключён');
+    } else {
+      syncPinUI();
+    }
+  } catch (e) {
+    syncPinUI();
+    if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') {
+      showToast('Не удалось подключить биометрию', 'error');
+    }
+  }
+}
+
+async function unlockWithBiometric(isAuto = false) {
+  if (bioInFlight || pinMode !== 'unlock' || !hasBiometric() || !window.PublicKeyCredential) return;
+  const saved = localStorage.getItem(BIO_STORAGE_KEY);
+  if (!saved) return;
+  bioInFlight = true;
+  try {
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        allowCredentials: [{
+          id: b64ToBuf(saved),
+          type: 'public-key',
+          transports: ['internal']
+        }],
+        userVerification: 'required',
+        timeout: 60000
+      }
+    });
+    if (assertion && pinMode === 'unlock') {
+      closePinScreen();
+      haptic(10);
+    }
+  } catch (e) {
+    if (!isAuto && e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') {
+      const sub = document.getElementById('pin-screen-subtitle');
+      if (sub) sub.textContent = 'Не удалось проверить Face ID — введите PIN';
+    }
+  } finally {
+    bioInFlight = false;
+  }
 }
 
 function initPinKeypad() {
@@ -2637,7 +2775,7 @@ function initPinKeypad() {
 
   keypad.addEventListener('touchstart', e => {
     const btn = e.target.closest('.pin-key');
-    if (!btn) return;
+    if (!btn || btn.dataset.action === 'biometric') return;
     e.preventDefault();
     lastTouchTs = Date.now();
     triggerKey(btn);
@@ -2646,9 +2784,17 @@ function initPinKeypad() {
   keypad.addEventListener('mousedown', e => {
     if (Date.now() - lastTouchTs < 600) return;
     const btn = e.target.closest('.pin-key');
-    if (!btn) return;
+    if (!btn || btn.dataset.action === 'biometric') return;
     e.preventDefault();
     triggerKey(btn);
+  });
+
+  keypad.addEventListener('click', e => {
+    const btn = e.target.closest('.pin-key[data-action="biometric"]');
+    if (!btn) return;
+    btn.classList.add('pressed');
+    setTimeout(() => btn.classList.remove('pressed'), 120);
+    unlockWithBiometric(false);
   });
 }
 
@@ -2660,14 +2806,30 @@ function openPinScreen(mode, title, subtitle, canCancel = false) {
   pinCompleteTimer = null;
   pinMode = mode;
   pinBuffer = '';
+  const showBio = mode === 'unlock' && hasBiometric();
   document.getElementById('pin-screen-title').textContent = title;
-  document.getElementById('pin-screen-subtitle').textContent = subtitle;
-  const cancelBtn = document.getElementById('pin-cancel-btn');
-  if (cancelBtn) cancelBtn.style.visibility = canCancel ? 'visible' : 'hidden';
+  document.getElementById('pin-screen-subtitle').textContent = showBio ? 'Нажмите Face ID или введите PIN' : subtitle;
+  const leftBtn = document.getElementById('pin-cancel-btn');
+  if (leftBtn) {
+    if (showBio) {
+      leftBtn.dataset.action = 'biometric';
+      leftBtn.innerHTML = FACE_ID_SVG;
+      leftBtn.setAttribute('aria-label', 'Войти по Face ID');
+      leftBtn.style.visibility = 'visible';
+    } else {
+      leftBtn.dataset.action = 'cancel';
+      leftBtn.textContent = 'Отмена';
+      leftBtn.setAttribute('aria-label', 'Отмена');
+      leftBtn.style.visibility = canCancel ? 'visible' : 'hidden';
+    }
+  }
   renderPinDots();
   document.documentElement.classList.add('modal-open');
   document.body.classList.add('modal-open');
   document.getElementById('pin-lock-screen').classList.add('active');
+  if (showBio) {
+    setTimeout(() => unlockWithBiometric(true), 220);
+  }
 }
 
 function closePinScreen() {
@@ -2807,9 +2969,10 @@ function handlePinComplete() {
     return;
   }
 
-  if (pinMode === 'disable_verify') {
+if (pinMode === 'disable_verify') {
     if (hashed === stored) {
       localStorage.removeItem(PIN_STORAGE_KEY);
+      localStorage.removeItem(BIO_STORAGE_KEY);
       closePinScreen();
       syncPinUI();
       showToast('PIN-код отключён', 'info');
@@ -3028,6 +3191,7 @@ function initAuth() {
   applyPrivacyMode();
   setupAppOnce();
   syncPinUI();
+  initBiometricSupport();
 
   if (hasPin()) {
     openPinScreen('unlock', 'Введите код-пароль', 'FinTracker защищён PIN-кодом', false);
