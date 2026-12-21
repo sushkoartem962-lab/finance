@@ -4523,7 +4523,35 @@ function confirmDeleteToken(wid, tid) {
   });
 }
 
-/* ============ ЦЕЛИ НАКОПЛЕНИЯ (SWIPE-FIRST) ============ */
+/* ============ ЦЕЛИ НАКОПЛЕНИЯ (SWIPE-FIRST + МУЛЬТИВАЛЮТНОСТЬ) ============ */
+function getGoalCurrencyRateRub(cur = 'RUB') {
+  const usd = state.rates.USD || 95;
+  const eur = state.rates.EUR || usd * 1.1;
+  if (cur === 'USD' || cur === 'USDT') return usd;
+  if (cur === 'EUR') return eur;
+  return 1;
+}
+
+function getGoalCurrencySymbol(cur = 'RUB') {
+  return cur === 'USD' ? '$' : cur === 'EUR' ? '€' : cur === 'USDT' ? 'USDT' : '₽';
+}
+
+function fmtGoalAmount(val, cur = 'RUB') {
+  const num = Number(val);
+  const sym = getGoalCurrencySymbol(cur);
+  if (!isFinite(num)) return `0\u00A0${sym}`;
+  const formatted = cur === 'RUB'
+    ? Math.round(num).toLocaleString('ru-RU')
+    : num.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+  return `${formatted}\u00A0${sym}`;
+}
+
+function convertGoalAmount(amount, fromCur = 'RUB', toCur = 'RUB') {
+  if (fromCur === toCur) return amount;
+  const raw = (amount * getGoalCurrencyRateRub(fromCur)) / getGoalCurrencyRateRub(toCur);
+  return Number(raw.toFixed(2));
+}
+
 function renderGoals() {
   const el = document.getElementById('goals-list');
   if (!el) return;
@@ -4532,6 +4560,7 @@ function renderGoals() {
     return;
   }
   el.innerHTML = state.goals.map(g => {
+    const cur = g.currency || 'RUB';
     const pct = Math.min(100, Math.round(((g.current || 0) / (g.target || 1)) * 100));
     const left = Math.max(0, (g.target || 0) - (g.current || 0));
     let deadlineTxt = '';
@@ -4539,20 +4568,20 @@ function renderGoals() {
       const daysLeft = Math.ceil((parseLocalDate(g.deadline) - parseLocalDate(getLocalDate())) / 864e5);
       if (daysLeft > 0 && left > 0) {
         const months = Math.max(1, daysLeft / 30);
-        deadlineTxt = `До ${parseLocalDate(g.deadline).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} • ~${fmt(left / months)} ₽/мес`;
+        deadlineTxt = `До ${parseLocalDate(g.deadline).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} • ~${fmtGoalAmount(left / months, cur)}/мес`;
       } else if (left === 0) {
         deadlineTxt = 'Цель достигнута!';
       } else {
         deadlineTxt = 'Срок истёк';
       }
     } else {
-      deadlineTxt = left > 0 ? `Осталось ${fmt(left)} ₽` : 'Цель достигнута!';
+      deadlineTxt = left > 0 ? `Осталось ${fmtGoalAmount(left, cur)}` : 'Цель достигнута!';
     }
 
     const goalInner = `<div class="goal-item">
       <div class="goal-top">
         <div class="goal-name">${escapeHTML(g.name)}</div>
-        <div class="text-xs text-muted num sensitive-val" style="font-weight:600">${fmt(g.current || 0)} / ${fmt(g.target)} ₽</div>
+        <div class="text-xs text-muted num sensitive-val" style="font-weight:600">${fmtGoalAmount(g.current || 0, cur)} / ${fmtGoalAmount(g.target, cur)}</div>
       </div>
       <div class="progress"><div class="progress-fill ${pct >= 100 ? '' : 'blue'}" style="width:${pct}%"></div></div>
       <div class="goal-meta"><span class="sensitive-val">${deadlineTxt}</span><span><strong>${pct}%</strong></span></div>
@@ -4584,39 +4613,61 @@ function renderDashboardGoals() {
   }
   card.style.display = 'block';
   list.innerHTML = state.goals.slice(0, 2).map(g => {
+    const cur = g.currency || 'RUB';
     const pct = Math.min(100, Math.round(((g.current || 0) / (g.target || 1)) * 100));
     return `<div style="margin-bottom:12px">
       <div class="flex justify-between items-center">
         <span class="text-sm" style="font-weight:600">${escapeHTML(g.name)}</span>
-        <span class="text-xs text-muted num sensitive-val">${fmt(g.current || 0)} / ${fmt(g.target)} ₽ (${pct}%)</span>
+        <span class="text-xs text-muted num sensitive-val">${fmtGoalAmount(g.current || 0, cur)} / ${fmtGoalAmount(g.target, cur)} (${pct}%)</span>
       </div>
       <div class="progress"><div class="progress-fill ${pct >= 100 ? '' : 'blue'}" style="width:${pct}%"></div></div>
     </div>`;
   }).join('');
 }
 
+function updateGoalModalLabels() {
+  const cur = document.getElementById('goal-currency')?.value || 'RUB';
+  const sym = getGoalCurrencySymbol(cur);
+  const tLbl = document.getElementById('goal-target-label');
+  const cLbl = document.getElementById('goal-current-label');
+  if (tLbl) tLbl.textContent = `Целевая сумма (${sym})`;
+  if (cLbl) cLbl.textContent = `Уже накоплено (${sym})`;
+}
+
 function showGoalModal(goalId = null) {
   const g = goalId ? (state.goals || []).find(x => x.id === goalId) : null;
+  const cur = g?.currency || 'RUB';
+  const sym = getGoalCurrencySymbol(cur);
   showModal({
     title: g ? 'Редактировать цель' : 'Новая цель накопления',
     body: `
       <div class="input-group"><label class="input-label">Название</label><input type="text" class="input" id="goal-name" placeholder="Отпуск, MacBook, Подушка..." value="${escapeHTML(g ? g.name : '')}"></div>
-      <div class="input-group"><label class="input-label">Целевая сумма (₽)</label><input type="text" inputmode="decimal" class="input font-mono" id="goal-target" placeholder="100000" value="${g ? g.target : ''}"></div>
-      <div class="input-group"><label class="input-label">Уже накоплено (₽)</label><input type="text" inputmode="decimal" class="input font-mono" id="goal-current" placeholder="0" value="${g ? g.current : 0}"></div>
+      <div class="input-group">
+        <label class="input-label">Валюта цели</label>
+        <select class="select" id="goal-currency" onchange="updateGoalModalLabels()">
+          <option value="RUB" ${cur === 'RUB' ? 'selected' : ''}>₽ Рубли (RUB)</option>
+          <option value="USD" ${cur === 'USD' ? 'selected' : ''}>$ Доллары (USD)</option>
+          <option value="EUR" ${cur === 'EUR' ? 'selected' : ''}>€ Евро (EUR)</option>
+          <option value="USDT" ${cur === 'USDT' ? 'selected' : ''}>USDT</option>
+        </select>
+      </div>
+      <div class="input-group"><label class="input-label" id="goal-target-label">Целевая сумма (${sym})</label><input type="text" inputmode="decimal" class="input font-mono" id="goal-target" placeholder="100000" value="${g ? g.target : ''}"></div>
+      <div class="input-group"><label class="input-label" id="goal-current-label">Уже накоплено (${sym})</label><input type="text" inputmode="decimal" class="input font-mono" id="goal-current" placeholder="0" value="${g ? g.current : 0}"></div>
       <div class="input-group"><label class="input-label">Дедлайн (необязательно)</label><input type="date" class="input" id="goal-deadline" value="${g && g.deadline ? g.deadline : ''}"></div>
     `,
     submitText: g ? 'Сохранить' : 'Создать',
     onSubmit: () => {
       const name = document.getElementById('goal-name').value.trim();
+      const currency = document.getElementById('goal-currency').value || 'RUB';
       const target = parseNum(document.getElementById('goal-target').value);
       const current = parseNum(document.getElementById('goal-current').value) || 0;
       const deadline = document.getElementById('goal-deadline').value || '';
       if (!name || isNaN(target) || target <= 0) { showToast('Укажите название и сумму цели', 'warning'); return false; }
       state.goals = state.goals || [];
       if (g) {
-        g.name = name; g.target = target; g.current = Math.max(0, current); g.deadline = deadline;
+        g.name = name; g.currency = currency; g.target = target; g.current = Math.max(0, current); g.deadline = deadline;
       } else {
-        state.goals.push({ id: Date.now(), name, target, current: Math.max(0, current), deadline });
+        state.goals.push({ id: Date.now(), name, currency, target, current: Math.max(0, current), deadline });
       }
       DB.save(state);
       showToast(g ? 'Цель обновлена' : 'Цель создана');
@@ -4624,18 +4675,71 @@ function showGoalModal(goalId = null) {
   });
 }
 
+function updateGoalTopUpPreview(goalCur) {
+  const amtEl = document.getElementById('goal-add-amt');
+  const curEl = document.getElementById('goal-add-currency');
+  const prevEl = document.getElementById('goal-add-preview');
+  const lblEl = document.getElementById('goal-add-label');
+  if (!amtEl || !curEl || !prevEl) return;
+
+  const addCur = curEl.value || 'RUB';
+  const addSym = getGoalCurrencySymbol(addCur);
+  const goalSym = getGoalCurrencySymbol(goalCur);
+  if (lblEl) lblEl.textContent = `Сумма пополнения (${addSym})`;
+
+  const val = parseNum(amtEl.value);
+  if (isNaN(val) || val === 0) {
+    if (addCur !== goalCur) {
+      const rate = getGoalCurrencyRateRub(addCur) / getGoalCurrencyRateRub(goalCur);
+      prevEl.textContent = `Курс: 1 ${addSym} ≈ ${rate < 1 ? rate.toFixed(4) : rate.toFixed(2)} ${goalSym}`;
+    } else {
+      prevEl.textContent = '';
+    }
+    return;
+  }
+
+  if (addCur === goalCur) {
+    const raw = amtEl.value.trim();
+    prevEl.textContent = /[+\-*/]/.test(raw.slice(1)) ? `= ${fmtGoalAmount(val, goalCur)}` : '';
+  } else {
+    const converted = convertGoalAmount(val, addCur, goalCur);
+    const sign = converted > 0 ? '+' : '';
+    const rate = getGoalCurrencyRateRub(addCur) / getGoalCurrencyRateRub(goalCur);
+    prevEl.textContent = `Зачислится в цель: ${sign}${fmtGoalAmount(converted, goalCur)} (1 ${addSym} ≈ ${rate < 1 ? rate.toFixed(4) : rate.toFixed(2)} ${goalSym})`;
+  }
+}
+
 function topUpGoal(id) {
   const g = (state.goals || []).find(x => x.id === id);
   if (!g) return;
+  const goalCur = g.currency || 'RUB';
+  const goalSym = getGoalCurrencySymbol(goalCur);
   showModal({
     title: `Пополнить «${g.name}»`,
-    message: `Накоплено: ${fmt(g.current || 0)} из ${fmt(g.target)} ₽`,
-    body: `<div class="input-group"><label class="input-label">Сумма пополнения (₽)</label><input type="text" inputmode="decimal" class="input input-lg font-mono" id="goal-add-amt" placeholder="5000"></div>`,
+    message: `Накоплено: ${fmtGoalAmount(g.current || 0, goalCur)} из ${fmtGoalAmount(g.target, goalCur)}`,
+    body: `
+      <div class="input-group">
+        <label class="input-label">Валюта взноса</label>
+        <select class="select" id="goal-add-currency" onchange="updateGoalTopUpPreview('${goalCur}')">
+          <option value="RUB" ${goalCur === 'RUB' ? 'selected' : ''}>₽ Рубли (RUB)</option>
+          <option value="USD" ${goalCur === 'USD' ? 'selected' : ''}>$ Доллары (USD)</option>
+          <option value="EUR" ${goalCur === 'EUR' ? 'selected' : ''}>€ Евро (EUR)</option>
+          <option value="USDT" ${goalCur === 'USDT' ? 'selected' : ''}>USDT</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <label class="input-label" id="goal-add-label">Сумма пополнения (${goalSym})</label>
+        <input type="text" inputmode="decimal" class="input input-lg font-mono" id="goal-add-amt" placeholder="0" oninput="updateGoalTopUpPreview('${goalCur}')">
+        <div class="calc-preview" id="goal-add-preview"></div>
+      </div>
+    `,
     submitText: 'Добавить',
     onSubmit: () => {
       const add = parseNum(document.getElementById('goal-add-amt').value);
+      const addCur = document.getElementById('goal-add-currency').value || goalCur;
       if (isNaN(add) || add === 0) { showToast('Укажите сумму', 'warning'); return false; }
-      g.current = Math.max(0, (g.current || 0) + add);
+      const converted = convertGoalAmount(add, addCur, goalCur);
+      g.current = Number(Math.max(0, (g.current || 0) + converted).toFixed(2));
       DB.save(state);
       showToast(g.current >= g.target ? 'Цель достигнута!' : 'Прогресс цели обновлён');
     }
