@@ -1086,7 +1086,87 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   color: var(--text-3);
   margin-top: 7px;
 }
-
+.goal-cur-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+.goal-cur-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--surface);
+  color: var(--text-2);
+  border: 0.5px solid var(--border);
+}
+#dashboard-goals-list .goal-cur-chip,
+#goal-cur-breakdown .goal-cur-chip {
+  background: var(--fill);
+  border-color: transparent;
+}
+.goal-contrib-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 0.5px solid var(--border);
+}
+.goal-contrib-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.goal-contrib-list {
+  max-height: 210px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.goal-contrib-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.goal-contrib-info {
+  min-width: 0;
+  flex: 1;
+}
+.goal-contrib-amt {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.goal-contrib-sub {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.goal-contrib-del {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: none;
+  background: var(--danger-soft);
+  color: var(--danger);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.goal-contrib-del:active {
+  transform: scale(0.92);
+}
 /* TAB BAR (Floating Island — iOS Glass Pill) */
 .tab-bar {
   position: fixed;
@@ -4523,7 +4603,7 @@ function confirmDeleteToken(wid, tid) {
   });
 }
 
-/* ============ ЦЕЛИ НАКОПЛЕНИЯ (SWIPE-FIRST + МУЛЬТИВАЛЮТНОСТЬ) ============ */
+/* ============ ЦЕЛИ НАКОПЛЕНИЯ (SWIPE-FIRST + МУЛЬТИВАЛЮТНОСТЬ И ВЗНОСЫ) ============ */
 function getGoalCurrencyRateRub(cur = 'RUB') {
   const usd = state.rates.USD || 95;
   const eur = state.rates.EUR || usd * 1.1;
@@ -4552,6 +4632,77 @@ function convertGoalAmount(amount, fromCur = 'RUB', toCur = 'RUB') {
   return Number(raw.toFixed(2));
 }
 
+function getGoalContributions(g) {
+  if (Array.isArray(g.contributions)) return g.contributions;
+  if ((g.current || 0) > 0) {
+    return [{
+      id: 'legacy',
+      amount: Number(g.current),
+      currency: g.currency || 'RUB',
+      date: '',
+      note: 'Ранее накоплено',
+      legacy: true
+    }];
+  }
+  return [];
+}
+
+function getGoalCurrencyBreakdown(g) {
+  const list = getGoalContributions(g);
+  const map = {};
+  list.forEach(c => {
+    const cur = c.currency || g.currency || 'RUB';
+    const amt = Number(c.amount) || 0;
+    map[cur] = Number(((map[cur] || 0) + amt).toFixed(4));
+  });
+  return Object.entries(map)
+    .filter(([, amt]) => Math.abs(amt) > 0.0001)
+    .map(([currency, amount]) => ({ currency, amount }));
+}
+
+function getGoalTotal(g) {
+  const goalCur = g.currency || 'RUB';
+  const breakdown = getGoalCurrencyBreakdown(g);
+  if (!breakdown.length) return 0;
+  const total = breakdown.reduce((sum, item) => {
+    const exact = item.currency === goalCur
+      ? item.amount
+      : (item.amount * getGoalCurrencyRateRub(item.currency)) / getGoalCurrencyRateRub(goalCur);
+    return sum + exact;
+  }, 0);
+  return Number(Math.max(0, total).toFixed(2));
+}
+
+function renderGoalCurrencyChips(g) {
+  const breakdown = getGoalCurrencyBreakdown(g);
+  if (!breakdown.length) return '';
+  return `<div class="goal-cur-chips">${breakdown.map(b =>
+    `<span class="goal-cur-chip num sensitive-val">${fmtGoalAmount(b.amount, b.currency)}</span>`
+  ).join('')}</div>`;
+}
+
+function renderGoalContributionsList(g) {
+  const goalCur = g.currency || 'RUB';
+  const list = [...getGoalContributions(g)].reverse();
+  if (!list.length) {
+    return '<div class="text-muted text-xs text-center" style="padding:12px 0">Пока нет внесённых накоплений</div>';
+  }
+  return list.map(c => {
+    const cur = c.currency || goalCur;
+    const sign = c.amount > 0 ? '+' : '';
+    const dateTxt = c.date ? fmtShortDate.format(parseLocalDate(c.date)) : '';
+    const equivTxt = cur !== goalCur ? `≈ ${fmtGoalAmount(convertGoalAmount(c.amount, cur, goalCur), goalCur)}` : '';
+    const subParts = [dateTxt, equivTxt, c.note ? escapeHTML(c.note) : ''].filter(Boolean);
+    return `<div class="goal-contrib-item">
+      <div class="goal-contrib-info">
+        <div class="goal-contrib-amt num sensitive-val" style="color:${c.amount < 0 ? 'var(--danger)' : 'var(--text)'}">${sign}${fmtGoalAmount(c.amount, cur)}</div>
+        ${subParts.length ? `<div class="goal-contrib-sub sensitive-val">${subParts.join(' • ')}</div>` : ''}
+      </div>
+      <button type="button" class="goal-contrib-del" onclick="deleteGoalContribution(${g.id},'${escapeHTML(String(c.id))}')" aria-label="Удалить взнос">${icons.delete}</button>
+    </div>`;
+  }).join('');
+}
+
 function renderGoals() {
   const el = document.getElementById('goals-list');
   if (!el) return;
@@ -4561,8 +4712,9 @@ function renderGoals() {
   }
   el.innerHTML = state.goals.map(g => {
     const cur = g.currency || 'RUB';
-    const pct = Math.min(100, Math.round(((g.current || 0) / (g.target || 1)) * 100));
-    const left = Math.max(0, (g.target || 0) - (g.current || 0));
+    const total = getGoalTotal(g);
+    const pct = Math.min(100, Math.round((total / (g.target || 1)) * 100));
+    const left = Math.max(0, (g.target || 0) - total);
     let deadlineTxt = '';
     if (g.deadline) {
       const daysLeft = Math.ceil((parseLocalDate(g.deadline) - parseLocalDate(getLocalDate())) / 864e5);
@@ -4581,9 +4733,10 @@ function renderGoals() {
     const goalInner = `<div class="goal-item">
       <div class="goal-top">
         <div class="goal-name">${escapeHTML(g.name)}</div>
-        <div class="text-xs text-muted num sensitive-val" style="font-weight:600">${fmtGoalAmount(g.current || 0, cur)} / ${fmtGoalAmount(g.target, cur)}</div>
+        <div class="text-xs text-muted num sensitive-val" style="font-weight:600">${fmtGoalAmount(total, cur)} / ${fmtGoalAmount(g.target, cur)}</div>
       </div>
       <div class="progress"><div class="progress-fill ${pct >= 100 ? '' : 'blue'}" style="width:${pct}%"></div></div>
+      ${renderGoalCurrencyChips(g)}
       <div class="goal-meta"><span class="sensitive-val">${deadlineTxt}</span><span><strong>${pct}%</strong></span></div>
     </div>`;
 
@@ -4614,13 +4767,15 @@ function renderDashboardGoals() {
   card.style.display = 'block';
   list.innerHTML = state.goals.slice(0, 2).map(g => {
     const cur = g.currency || 'RUB';
-    const pct = Math.min(100, Math.round(((g.current || 0) / (g.target || 1)) * 100));
-    return `<div style="margin-bottom:12px">
+    const total = getGoalTotal(g);
+    const pct = Math.min(100, Math.round((total / (g.target || 1)) * 100));
+    return `<div style="margin-bottom:12px;cursor:pointer" onclick="topUpGoal(${g.id})">
       <div class="flex justify-between items-center">
         <span class="text-sm" style="font-weight:600">${escapeHTML(g.name)}</span>
-        <span class="text-xs text-muted num sensitive-val">${fmtGoalAmount(g.current || 0, cur)} / ${fmtGoalAmount(g.target, cur)} (${pct}%)</span>
+        <span class="text-xs text-muted num sensitive-val">${fmtGoalAmount(total, cur)} / ${fmtGoalAmount(g.target, cur)} (${pct}%)</span>
       </div>
       <div class="progress"><div class="progress-fill ${pct >= 100 ? '' : 'blue'}" style="width:${pct}%"></div></div>
+      ${renderGoalCurrencyChips(g)}
     </div>`;
   }).join('');
 }
@@ -4638,6 +4793,9 @@ function showGoalModal(goalId = null) {
   const g = goalId ? (state.goals || []).find(x => x.id === goalId) : null;
   const cur = g?.currency || 'RUB';
   const sym = getGoalCurrencySymbol(cur);
+  const existingContribs = g ? getGoalContributions(g) : [];
+  const hasContribs = existingContribs.length > 0;
+
   showModal({
     title: g ? 'Редактировать цель' : 'Новая цель накопления',
     body: `
@@ -4652,7 +4810,10 @@ function showGoalModal(goalId = null) {
         </select>
       </div>
       <div class="input-group"><label class="input-label" id="goal-target-label">Целевая сумма (${sym})</label><input type="text" inputmode="decimal" class="input font-mono" id="goal-target" placeholder="100000" value="${g ? g.target : ''}"></div>
-      <div class="input-group"><label class="input-label" id="goal-current-label">Уже накоплено (${sym})</label><input type="text" inputmode="decimal" class="input font-mono" id="goal-current" placeholder="0" value="${g ? g.current : 0}"></div>
+      ${hasContribs
+        ? `<div class="input-group"><label class="input-label">Накоплено по валютам</label>${renderGoalCurrencyChips(g)}<div class="text-xs text-muted mt-2">Добавить или удалить взносы можно по нажатию на цель</div></div>`
+        : `<div class="input-group"><label class="input-label" id="goal-current-label">Уже накоплено (${sym})</label><input type="text" inputmode="decimal" class="input font-mono" id="goal-current" placeholder="0" value="0"></div>`
+      }
       <div class="input-group"><label class="input-label">Дедлайн (необязательно)</label><input type="date" class="input" id="goal-deadline" value="${g && g.deadline ? g.deadline : ''}"></div>
     `,
     submitText: g ? 'Сохранить' : 'Создать',
@@ -4660,14 +4821,29 @@ function showGoalModal(goalId = null) {
       const name = document.getElementById('goal-name').value.trim();
       const currency = document.getElementById('goal-currency').value || 'RUB';
       const target = parseNum(document.getElementById('goal-target').value);
-      const current = parseNum(document.getElementById('goal-current').value) || 0;
       const deadline = document.getElementById('goal-deadline').value || '';
       if (!name || isNaN(target) || target <= 0) { showToast('Укажите название и сумму цели', 'warning'); return false; }
       state.goals = state.goals || [];
       if (g) {
-        g.name = name; g.currency = currency; g.target = target; g.current = Math.max(0, current); g.deadline = deadline;
+        g.name = name;
+        g.currency = currency;
+        g.target = target;
+        g.deadline = deadline;
+        if (!hasContribs) {
+          const initAmt = parseNum(document.getElementById('goal-current')?.value) || 0;
+          if (initAmt > 0) {
+            g.contributions = [{ id: Date.now(), amount: Number(initAmt.toFixed(4)), currency, date: getLocalDate(), note: 'Начальный взнос' }];
+          }
+        }
+        g.current = getGoalTotal(g);
       } else {
-        state.goals.push({ id: Date.now(), name, currency, target, current: Math.max(0, current), deadline });
+        const initAmt = parseNum(document.getElementById('goal-current')?.value) || 0;
+        const contributions = initAmt > 0
+          ? [{ id: Date.now() + 1, amount: Number(initAmt.toFixed(4)), currency, date: getLocalDate(), note: 'Начальный взнос' }]
+          : [];
+        const newGoal = { id: Date.now(), name, currency, target, current: Math.max(0, initAmt), contributions, deadline };
+        newGoal.current = getGoalTotal(newGoal);
+        state.goals.push(newGoal);
       }
       DB.save(state);
       showToast(g ? 'Цель обновлена' : 'Цель создана');
@@ -4705,7 +4881,47 @@ function updateGoalTopUpPreview(goalCur) {
     const converted = convertGoalAmount(val, addCur, goalCur);
     const sign = converted > 0 ? '+' : '';
     const rate = getGoalCurrencyRateRub(addCur) / getGoalCurrencyRateRub(goalCur);
-    prevEl.textContent = `Зачислится в цель: ${sign}${fmtGoalAmount(converted, goalCur)} (1 ${addSym} ≈ ${rate < 1 ? rate.toFixed(4) : rate.toFixed(2)} ${goalSym})`;
+    prevEl.textContent = `В валюте цели: ${sign}${fmtGoalAmount(converted, goalCur)} (1 ${addSym} ≈ ${rate < 1 ? rate.toFixed(4) : rate.toFixed(2)} ${goalSym})`;
+  }
+}
+
+function refreshGoalTopUpModal(goalId) {
+  const g = (state.goals || []).find(x => x.id === goalId);
+  if (!g) return;
+  const goalCur = g.currency || 'RUB';
+  const total = getGoalTotal(g);
+  const msgEl = document.getElementById('modal-message');
+  if (msgEl) {
+    msgEl.innerHTML = `Накоплено: <strong class="sensitive-val">${fmtGoalAmount(total, goalCur)}</strong> из <strong class="sensitive-val">${fmtGoalAmount(g.target, goalCur)}</strong>`;
+  }
+  const bdEl = document.getElementById('goal-cur-breakdown');
+  if (bdEl) {
+    const bdHtml = renderGoalCurrencyChips(g);
+    bdEl.innerHTML = bdHtml;
+    bdEl.style.display = bdHtml ? 'block' : 'none';
+  }
+  const cntEl = document.getElementById('goal-contrib-count');
+  if (cntEl) {
+    cntEl.textContent = `${getGoalContributions(g).length} шт.`;
+  }
+  const listEl = document.getElementById('goal-contrib-list');
+  if (listEl) {
+    listEl.innerHTML = renderGoalContributionsList(g);
+  }
+}
+
+function deleteGoalContribution(goalId, contribId) {
+  const g = (state.goals || []).find(x => x.id === goalId);
+  if (!g) return;
+  if (!Array.isArray(g.contributions)) {
+    g.contributions = getGoalContributions(g);
+  }
+  g.contributions = g.contributions.filter(c => String(c.id) !== String(contribId));
+  g.current = getGoalTotal(g);
+  DB.save(state);
+  showToast('Взнос удалён', 'info');
+  if (document.getElementById('goal-contrib-list')) {
+    refreshGoalTopUpModal(goalId);
   }
 }
 
@@ -4714,10 +4930,15 @@ function topUpGoal(id) {
   if (!g) return;
   const goalCur = g.currency || 'RUB';
   const goalSym = getGoalCurrencySymbol(goalCur);
+  const total = getGoalTotal(g);
+  const bdHtml = renderGoalCurrencyChips(g);
+  const contribCount = getGoalContributions(g).length;
+
   showModal({
-    title: `Пополнить «${g.name}»`,
-    message: `Накоплено: ${fmtGoalAmount(g.current || 0, goalCur)} из ${fmtGoalAmount(g.target, goalCur)}`,
+    title: `Цель «${g.name}»`,
+    message: `Накоплено: <strong class="sensitive-val">${fmtGoalAmount(total, goalCur)}</strong> из <strong class="sensitive-val">${fmtGoalAmount(g.target, goalCur)}</strong>`,
     body: `
+      <div id="goal-cur-breakdown" class="mb-3" style="${bdHtml ? '' : 'display:none'}">${bdHtml}</div>
       <div class="input-group">
         <label class="input-label">Валюта взноса</label>
         <select class="select" id="goal-add-currency" onchange="updateGoalTopUpPreview('${goalCur}')">
@@ -4732,16 +4953,38 @@ function topUpGoal(id) {
         <input type="text" inputmode="decimal" class="input input-lg font-mono" id="goal-add-amt" placeholder="0" oninput="updateGoalTopUpPreview('${goalCur}')">
         <div class="calc-preview" id="goal-add-preview"></div>
       </div>
+      <div class="input-group">
+        <label class="input-label">Комментарий (необязательно)</label>
+        <input type="text" class="input" id="goal-add-note" placeholder="Например: Зарплата, премия...">
+      </div>
+      <div class="goal-contrib-section">
+        <div class="goal-contrib-header">
+          <span class="input-label" style="padding:0">Внесённые накопления</span>
+          <span class="text-xs text-muted" id="goal-contrib-count">${contribCount} шт.</span>
+        </div>
+        <div class="goal-contrib-list" id="goal-contrib-list">${renderGoalContributionsList(g)}</div>
+      </div>
     `,
     submitText: 'Добавить',
+    cancelText: 'Закрыть',
     onSubmit: () => {
       const add = parseNum(document.getElementById('goal-add-amt').value);
       const addCur = document.getElementById('goal-add-currency').value || goalCur;
+      const note = (document.getElementById('goal-add-note')?.value || '').trim();
       if (isNaN(add) || add === 0) { showToast('Укажите сумму', 'warning'); return false; }
-      const converted = convertGoalAmount(add, addCur, goalCur);
-      g.current = Number(Math.max(0, (g.current || 0) + converted).toFixed(2));
+      if (!Array.isArray(g.contributions)) {
+        g.contributions = getGoalContributions(g);
+      }
+      g.contributions.push({
+        id: Date.now(),
+        amount: Number(add.toFixed(4)),
+        currency: addCur,
+        date: getLocalDate(),
+        note
+      });
+      g.current = getGoalTotal(g);
       DB.save(state);
-      showToast(g.current >= g.target ? 'Цель достигнута!' : 'Прогресс цели обновлён');
+      showToast(g.current >= g.target ? 'Цель достигнута!' : 'Взнос добавлен');
     }
   });
 }
