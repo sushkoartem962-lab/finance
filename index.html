@@ -1330,9 +1330,43 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .modal-buttons .btn { flex: 1; }
 
 /* CHARTS & STATUS */
-.chart-container { position: relative; width: 100%; height: 200px; }
-.chart-container-sm { height: 165px; }
-.chart-container-xl { height: 300px; }
+.chart-container { position: relative; width: 100%; height: 196px; }
+.chart-container-sm { height: 170px; }
+.chart-container-xl { height: 220px; }
+.chart-donut-wrap {
+  position: relative;
+  width: 100%;
+  height: 184px;
+}
+.chart-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+  padding: 0 42px;
+}
+.chart-donut-center-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+  margin-bottom: 2px;
+}
+.chart-donut-center-val {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .live-status {
   display: inline-flex;
@@ -1581,6 +1615,9 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .heatmap-cell {
   aspect-ratio: 1;
   border-radius: 9px;
+  border: none;
+  padding: 0;
+  font-family: inherit;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1590,9 +1627,51 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   color: var(--text);
   background: var(--surface-2);
   line-height: 1.1;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, box-shadow 0.16s ease;
 }
+.heatmap-cell:active { transform: scale(0.92); }
+.heatmap-cell.selected { box-shadow: inset 0 0 0 2px var(--text); }
 .heatmap-cell span { font-size: 8.5px; opacity: 0.78; font-weight: 500; margin-top: 2px; }
-.heatmap-cell.empty { background: transparent; pointer-events: none; }
+.heatmap-cell.empty { background: transparent; pointer-events: none; cursor: default; }
+.heatmap-detail {
+  margin-top: 12px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 0.5px solid var(--border);
+  animation: iosFade 0.18s ease;
+}
+.heatmap-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.heatmap-detail-date { font-size: 13px; font-weight: 600; color: var(--text); text-transform: capitalize; }
+.heatmap-detail-total { font-size: 13.5px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.heatmap-detail-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  max-height: 185px;
+  overflow-y: auto;
+}
+.heatmap-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 2px;
+  border-top: 0.5px solid var(--border);
+  cursor: pointer;
+}
+.heatmap-detail-row:active { opacity: 0.65; }
+.heatmap-detail-row-main { min-width: 0; flex: 1; }
+.heatmap-detail-row-title { font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.heatmap-detail-row-sub { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.heatmap-detail-row-amt { font-size: 13px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .heatmap-legend { display: flex; align-items: center; gap: 6px; justify-content: center; margin-top: 12px; font-size: 11px; color: var(--text-3); }
 .heatmap-legend-cell { width: 13px; height: 13px; border-radius: 4px; }
 
@@ -1972,7 +2051,10 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
     <div class="card card-elevated">
       <div class="card-title"><h3>Структура трат</h3></div>
-      <div class="chart-container chart-container-sm"><canvas id="currentMonthChart"></canvas></div>
+      <div class="chart-donut-wrap">
+        <canvas id="currentMonthChart"></canvas>
+        <div class="chart-donut-center" id="current-month-center"></div>
+      </div>
       <div id="current-month-expenses-list" style="margin-top:14px"></div>
     </div>
   </div>
@@ -2008,8 +2090,12 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 
     <div class="card card-elevated">
       <div class="card-title"><h3>Распределение</h3></div>
-      <div class="chart-container chart-container-xl"><canvas id="accountsChart"></canvas></div>
-      <div id="accounts-legend" style="margin-top:14px"></div>
+      <div class="chart-donut-wrap">
+        <canvas id="accountsChart"></canvas>
+        <div class="chart-donut-center" id="accounts-chart-center"></div>
+      </div>
+      <div id="accounts-distribution-list" style="margin-top:14px"></div>
+      <div id="accounts-legend"></div>
     </div>
 
     <div class="card card-elevated">
@@ -2096,6 +2182,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
       <div class="card card-elevated">
         <div class="card-title"><h3>Календарь трат</h3></div>
         <div id="heatmap-container"></div>
+        <div id="heatmap-day-detail" class="heatmap-detail" style="display:none"></div>
         <div class="heatmap-legend">
           <span>0 ₽</span>
           <div class="heatmap-legend-cell" style="background:var(--surface-2)"></div>
@@ -2117,10 +2204,10 @@ input[type="date"]::-webkit-calendar-picker-indicator {
       <div class="card card-elevated">
         <div class="card-title">
           <h3>Динамика капитала</h3>
-          <span class="chip" id="networth-delta-chip">Net Worth</span>
+          <span class="chip sensitive-val" id="networth-delta-chip">Net Worth</span>
         </div>
         <div class="chart-container"><canvas id="chartNetWorth"></canvas></div>
-        <div class="text-xs text-muted mt-2" id="networth-meta-label"></div>
+        <div class="text-xs text-muted mt-2 sensitive-val" id="networth-meta-label"></div>
       </div>
       <div class="stat-grid" id="cashflow-summary-grid"></div>
       <div class="card card-elevated">
@@ -2142,7 +2229,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
       <div class="card card-elevated">
         <div class="card-title">
           <h3>Дельта к прошлому месяцу</h3>
-          <span class="chip" id="mom-total-chip"></span>
+          <span class="chip sensitive-val" id="mom-total-chip"></span>
         </div>
         <div id="comparison-list"></div>
       </div>
@@ -2758,8 +2845,123 @@ Chart.defaults.font.size = 11;
 Chart.defaults.plugins.legend.display = false;
 Chart.defaults.responsive = true;
 Chart.defaults.maintainAspectRatio = false;
+Chart.defaults.animation = { duration: 240 };
+Chart.defaults.elements.point.hitRadius = 18;
+Chart.defaults.elements.point.hoverRadius = 5;
 
 const chartColors = ['#007AFF', '#34C759', '#FF9500', '#FF3B30', '#5856D6', '#AF52DE', '#30B0C7', '#FF2D55', '#5AC8FA', '#A2845E', '#32ADE6', '#FFD60A'];
+
+function isPrivacyActive() {
+  return !!(state.settings && state.settings.privacy);
+}
+
+function getChartGridColor() {
+  return document.documentElement.getAttribute('data-theme') === 'dark'
+    ? 'rgba(255, 255, 255, 0.07)'
+    : 'rgba(60, 60, 67, 0.08)';
+}
+
+function fmtAxisCompact(val) {
+  if (isPrivacyActive()) return '•••';
+  const n = Number(val);
+  if (!isFinite(n)) return '0';
+  if (n === 0) return '0';
+  const sign = n < 0 ? '-' : '';
+  const abs = Math.abs(n);
+  if (abs >= 1e6) {
+    const v = abs / 1e6;
+    return `${sign}${v >= 10 ? Math.round(v) : Number(v.toFixed(1))}M`;
+  }
+  if (abs >= 1e3) {
+    const v = abs / 1e3;
+    return `${sign}${v >= 10 ? Math.round(v) : Number(v.toFixed(1))}k`;
+  }
+  return `${sign}${Math.round(abs)}`;
+}
+
+function getMobileTooltipConfig({ unit = 'rub', signed = false, displayCurrency = false, titleFn = null } = {}) {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  return {
+    backgroundColor: isDark ? 'rgba(44, 44, 46, 0.96)' : 'rgba(22, 22, 24, 0.94)',
+    titleColor: 'rgba(255, 255, 255, 0.68)',
+    bodyColor: '#FFFFFF',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 0.5,
+    cornerRadius: 12,
+    padding: { top: 8, bottom: 8, left: 11, right: 11 },
+    displayColors: true,
+    boxWidth: 8,
+    boxHeight: 8,
+    boxPadding: 5,
+    usePointStyle: true,
+    titleFont: { size: 11, weight: '500' },
+    bodyFont: { size: 13, weight: '600' },
+    callbacks: {
+      ...(titleFn ? { title: titleFn } : {}),
+      label(ctx) {
+        const dsUnit = ctx.dataset.tooltipUnit || unit;
+        const dsSigned = ctx.dataset.tooltipSigned !== undefined ? ctx.dataset.tooltipSigned : signed;
+        const isDonut = ctx.chart.config.type === 'doughnut';
+        const raw = isDonut ? ctx.parsed : (ctx.parsed?.y ?? ctx.raw);
+        if (raw === null || raw === undefined || !isFinite(raw)) return '';
+        const prefix = isDonut
+          ? (ctx.label ? `${ctx.label}: ` : '')
+          : (ctx.dataset.label ? `${ctx.dataset.label}: ` : '');
+        if (dsUnit === 'count') {
+          return `${prefix}${Math.round(raw)} пок.`;
+        }
+        if (dsUnit === 'percent') {
+          return `${prefix}${Math.round(raw)}%`;
+        }
+        if (isPrivacyActive()) {
+          if (isDonut) {
+            const total = (ctx.dataset.data || []).reduce((a, b) => a + (Number(b) || 0), 0) || 1;
+            return `${prefix}••• (${Math.round((raw / total) * 100)}%)`;
+          }
+          return `${prefix}•••`;
+        }
+        let valStr;
+        if (displayCurrency) {
+          valStr = fmtDisplay(raw, { signed: dsSigned });
+        } else {
+          const sign = dsSigned ? (raw > 0 ? '+' : raw < 0 ? '-' : '') : (raw < 0 ? '-' : '');
+          valStr = `${sign}${fmt(Math.abs(raw))}\u00A0₽`;
+        }
+        if (isDonut) {
+          const total = (ctx.dataset.data || []).reduce((a, b) => a + (Number(b) || 0), 0) || 1;
+          return `${prefix}${valStr} (${Math.round((raw / total) * 100)}%)`;
+        }
+        return `${prefix}${valStr}`;
+      }
+    }
+  };
+}
+
+function getMobileYAxis({ unit = 'rub', position = 'left', beginAtZero = false, drawGrid = true, stepSize = null } = {}) {
+  const ticks = {
+    font: { size: 10 },
+    maxTicksLimit: 4,
+    padding: 5
+  };
+  if (stepSize) ticks.stepSize = stepSize;
+  if (unit === 'percent') ticks.callback = v => `${Math.round(v)}%`;
+  else if (unit === 'rub') ticks.callback = v => fmtAxisCompact(v);
+  return {
+    position,
+    beginAtZero,
+    border: { display: false },
+    grid: drawGrid ? { color: getChartGridColor(), drawTicks: false } : { display: false, drawOnChartArea: false },
+    ticks
+  };
+}
+
+function getMobileXAxis(maxTicksLimit = 7) {
+  return {
+    border: { display: false },
+    grid: { display: false },
+    ticks: { font: { size: 10 }, maxTicksLimit, maxRotation: 0, autoSkipPadding: 8 }
+  };
+}
 
 let lastSyncedSnapshot = '';
 
@@ -4390,6 +4592,13 @@ function renderDashboard() {
     </div>`;
   }).join('') || '<div class="text-center text-muted text-sm" style="padding:18px">Нет расходов в этом месяце</div>';
 
+  const cmCenter = document.getElementById('current-month-center');
+  if (cmCenter) {
+    cmCenter.innerHTML = ea.length
+      ? `<div class="chart-donut-center-label">Расходы</div><div class="chart-donut-center-val sensitive-val">${fmt(mE)}\u00A0₽</div>`
+      : `<div class="chart-donut-center-label">Расходы</div><div class="chart-donut-center-val text-muted">0\u00A0₽</div>`;
+  }
+
   if (charts.currentMonth) charts.currentMonth.destroy();
   const cmCanvas = document.getElementById('currentMonthChart');
   if (cmCanvas) {
@@ -4401,10 +4610,16 @@ function renderDashboard() {
           data: ea.length ? ea.map(e => e.val) : [1],
           backgroundColor: ea.length ? chartColors : [getComputedStyle(document.documentElement).getPropertyValue('--fill').trim()],
           borderWidth: 0,
-          cutout: '72%'
+          hoverOffset: ea.length ? 4 : 0,
+          cutout: '74%'
         }]
       },
-      options: { plugins: { legend: { display: false } } }
+      options: {
+        plugins: {
+          legend: { display: false },
+          tooltip: ea.length ? getMobileTooltipConfig({ unit: 'rub' }) : { enabled: false }
+        }
+      }
     });
   }
 
@@ -4420,6 +4635,7 @@ function renderDashboard() {
   const cs = getComputedStyle(document.documentElement);
   const blueCol = cs.getPropertyValue('--blue').trim();
   const barMuted = cs.getPropertyValue('--surface-3').trim();
+  const shortMonth = now.toLocaleDateString('ru-RU', { month: 'short' });
 
   if (charts.dailyExpenses) charts.dailyExpenses.destroy();
   const deCanvas = document.getElementById('dailyExpensesChart');
@@ -4429,17 +4645,26 @@ function renderDashboard() {
       data: {
         labels: dl,
         datasets: [{
+          label: 'Траты',
           data: dd,
           backgroundColor: c => c.dataIndex === now.getDate() - 1 ? blueCol : barMuted,
           borderRadius: 5,
-          borderSkipped: false
+          borderSkipped: false,
+          maxBarThickness: 12
         }]
       },
       options: {
-        plugins: { legend: { display: false } },
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: getMobileTooltipConfig({
+            unit: 'rub',
+            titleFn: items => items[0] ? `${items[0].label} ${shortMonth}` : ''
+          })
+        },
         scales: {
-          x: { grid: { display: false }, ticks: { maxTicksLimit: 8, font: { size: 10 } } },
-          y: { grid: { display: false }, ticks: { display: false }, beginAtZero: true }
+          x: getMobileXAxis(7),
+          y: getMobileYAxis({ unit: 'rub', beginAtZero: true })
         }
       }
     });
@@ -4669,61 +4894,68 @@ function initAccountsChart() {
   if (charts.accounts) charts.accounts.destroy();
   const usd = state.rates.USD || 95;
   const eur = state.rates.EUR || usd * 1.1;
-  const d = [], lb = [];
+  const items = [];
   state.accounts.forEach(a => {
     if (a.type === 'fiat') {
       const cr = a.currency === 'USD' ? usd : a.currency === 'EUR' ? eur : 1;
       const r = a.balance * cr;
-      if (r > 0) { d.push(r); lb.push(a.name); }
+      if (r > 0) items.push({ name: a.name, val: r });
     } else if (a.type === 'crypto_wallet') {
       let w = 0;
       (a.tokens || []).forEach(t => {
         const rate = t.coin === 'USDT' ? 1 : (state.rates[t.coin] || 0);
         w += t.balance * rate * usd;
       });
-      if (w > 0) { d.push(w); lb.push(a.name); }
+      if (w > 0) items.push({ name: a.name, val: w });
     }
   });
-  const hasData = d.length > 0;
-  if (!hasData) { d.push(1); lb.push('Нет активов'); }
+  items.sort((a, b) => b.val - a.val);
+  const hasData = items.length > 0;
+  const totalVal = items.reduce((s, x) => s + x.val, 0);
+
+  const centerEl = document.getElementById('accounts-chart-center');
+  if (centerEl) {
+    centerEl.innerHTML = hasData
+      ? `<div class="chart-donut-center-label">Активы</div><div class="chart-donut-center-val sensitive-val">${fmtDisplay(totalVal)}</div>`
+      : `<div class="chart-donut-center-label">Активы</div><div class="chart-donut-center-val text-muted">${fmtDisplay(0)}</div>`;
+  }
+
+  const distList = document.getElementById('accounts-distribution-list');
+  if (distList) {
+    distList.innerHTML = hasData
+      ? items.map((item, i) => {
+          const pct = Math.round((item.val / (totalVal || 1)) * 100);
+          const col = chartColors[i % chartColors.length];
+          return `<div class="expense-structure-item">
+            <div class="expense-color-dot" style="background:${col}"></div>
+            <div class="expense-structure-body"><div class="expense-structure-name">${escapeHTML(item.name)}</div></div>
+            <div class="expense-structure-right">
+              <span class="expense-structure-pct">${pct}%</span>
+              <span class="expense-structure-amount sensitive-val">${fmtDisplay(item.val)}</span>
+            </div>
+          </div>`;
+        }).join('')
+      : '<div class="text-center text-muted text-sm" style="padding:12px">Нет положительных активов</div>';
+  }
 
   const canvas = document.getElementById('accountsChart');
   if (!canvas) return;
   charts.accounts = new Chart(canvas.getContext('2d'), {
     type: 'doughnut',
     data: {
-      labels: lb,
+      labels: hasData ? items.map(x => x.name) : ['Нет активов'],
       datasets: [{
-        data: d,
+        data: hasData ? items.map(x => x.val) : [1],
         backgroundColor: hasData ? chartColors : [getComputedStyle(document.documentElement).getPropertyValue('--fill').trim()],
         borderWidth: 0,
-        cutout: '66%'
+        hoverOffset: hasData ? 4 : 0,
+        cutout: '74%'
       }]
     },
     options: {
       plugins: {
-        legend: {
-          display: true,
-          position: 'bottom',
-          labels: {
-            padding: 12,
-            usePointStyle: true,
-            pointStyle: 'circle',
-            font: { size: 11.5 },
-            generateLabels: c => {
-              const ds = c.data.datasets[0];
-              const tt = ds.data.reduce((a, b) => a + b, 0) || 1;
-              return c.data.labels.map((l, i) => ({
-                text: hasData ? `${l}: ${fmtDisplay(ds.data[i])} (${Math.round((ds.data[i] / tt) * 100)}%)` : l,
-                fillStyle: ds.backgroundColor[i],
-                strokeStyle: ds.backgroundColor[i],
-                fontColor: getComputedStyle(document.documentElement).getPropertyValue('--text-2').trim(),
-                hidden: false,
-                index: i
-              }));
-            }
-          }
-        }
+        legend: { display: false },
+        tooltip: hasData ? getMobileTooltipConfig({ unit: 'rub', displayCurrency: true }) : { enabled: false }
       }
     }
   });
@@ -6687,6 +6919,7 @@ function renderCumulativeChart() {
   const tl = getTimeline(analyticsPeriod);
   let cum = 0;
   const nowStr = getLocalDate();
+  let labels = [...tl.labels];
   const cumData = tl.prefixes.map(p => {
     if (analyticsPeriod === 'current_month' && p > nowStr) return null;
     const dayExp = state.transactions.filter(t => t.type === 'expense' && t.date && t.date.startsWith(p)).reduce((s, t) => s + getTxRub(t), 0);
@@ -6699,37 +6932,112 @@ function renderCumulativeChart() {
     const now = new Date();
     const pm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const pp = `${pm.getFullYear()}-${String(pm.getMonth() + 1).padStart(2, '0')}`;
-    const dim = new Date(pm.getFullYear(), pm.getMonth() + 1, 0).getDate();
+    const prevDim = new Date(pm.getFullYear(), pm.getMonth() + 1, 0).getDate();
+    const maxDim = Math.max(tl.prefixes.length, prevDim);
+    labels = Array.from({ length: maxDim }, (_, i) => String(i + 1));
+    while (cumData.length < maxDim) cumData.push(null);
+
     let pc = 0;
     prevCumData = [];
-    for (let i = 1; i <= dim; i++) {
-      const ds = `${pp}-${String(i).padStart(2, '0')}`;
-      pc += state.transactions.filter(t => t.type === 'expense' && t.date === ds).reduce((s, t) => s + getTxRub(t), 0);
-      prevCumData.push(pc);
+    for (let i = 1; i <= maxDim; i++) {
+      if (i > prevDim) {
+        prevCumData.push(null);
+      } else {
+        const ds = `${pp}-${String(i).padStart(2, '0')}`;
+        pc += state.transactions.filter(t => t.type === 'expense' && t.date === ds).reduce((s, t) => s + getTxRub(t), 0);
+        prevCumData.push(pc);
+      }
     }
   }
   const cs = getComputedStyle(document.documentElement);
   const blue = cs.getPropertyValue('--blue').trim();
   const muted = cs.getPropertyValue('--text-3').trim();
-  const datasets = [{ label: 'Текущий темп', data: cumData, borderColor: blue, backgroundColor: blue + '1F', fill: true, tension: 0.32, pointRadius: 0, borderWidth: 2.5 }];
-  if (prevCumData) datasets.push({ label: 'Прошлый месяц', data: prevCumData, borderColor: muted, borderDash: [5, 5], fill: false, tension: 0.32, pointRadius: 0, borderWidth: 1.5 });
+  const datasets = [{ label: 'Текущий темп', data: cumData, borderColor: blue, backgroundColor: blue + '1C', fill: true, tension: 0.3, pointRadius: 0, borderWidth: 2.4 }];
+  if (prevCumData) datasets.push({ label: 'Прошлый месяц', data: prevCumData, borderColor: muted, borderDash: [4, 4], fill: false, tension: 0.3, pointRadius: 0, borderWidth: 1.5 });
 
+  const isMonthly = analyticsPeriod === 'current_month' || analyticsPeriod === 'last_month';
   charts.cumulative = new Chart(document.getElementById('chartCumulative'), {
     type: 'line',
-    data: { labels: tl.labels, datasets },
+    data: { labels, datasets },
     options: {
-      plugins: { legend: { display: true, position: 'bottom', labels: { font: { size: 10.5 }, usePointStyle: true } } },
       interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: !!prevCumData, position: 'bottom', labels: { font: { size: 10.5 }, boxWidth: 8, padding: 12, usePointStyle: true } },
+        tooltip: getMobileTooltipConfig({
+          unit: 'rub',
+          titleFn: items => items[0] ? (isMonthly ? `${items[0].label}-е число` : items[0].label) : ''
+        })
+      },
       scales: {
-        x: { grid: { display: false }, ticks: { maxTicksLimit: 8, font: { size: 10 } } },
-        y: { grid: { display: false }, ticks: { font: { size: 10 }, callback: v => fmt(v) + ' ₽' } }
+        x: getMobileXAxis(7),
+        y: getMobileYAxis({ unit: 'rub', beginAtZero: true })
       }
     }
   });
 }
 
+let selectedHeatmapDate = null;
+
+function selectHeatmapDay(dateStr) {
+  selectedHeatmapDate = selectedHeatmapDate === dateStr ? null : dateStr;
+  const cont = document.getElementById('heatmap-container');
+  if (cont) {
+    cont.querySelectorAll('.heatmap-cell[data-date]').forEach(btn => {
+      btn.classList.toggle('selected', btn.dataset.date === selectedHeatmapDate);
+    });
+  }
+  haptic(6);
+  renderHeatmapDayDetail();
+}
+
+function renderHeatmapDayDetail() {
+  const box = document.getElementById('heatmap-day-detail');
+  if (!box) return;
+  if (!selectedHeatmapDate) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  const dayTxs = state.transactions
+    .filter(t => t.type === 'expense' && t.date === selectedHeatmapDate)
+    .sort((a, b) => getTxRub(b) - getTxRub(a));
+  const total = dayTxs.reduce((s, t) => s + getTxRub(t), 0);
+  const dateTitle = fmtHistoryDay.format(parseLocalDate(selectedHeatmapDate));
+  const accMap = buildAccountNameMap();
+
+  const rowsHtml = dayTxs.length
+    ? `<div class="heatmap-detail-list">${dayTxs.map(t => {
+        let sub = t.note ? escapeHTML(t.note) : '';
+        if (t.accountDetails) {
+          const k = t.accountDetails.type === 'fiat'
+            ? `fiat_${t.accountDetails.accId}`
+            : `crypto_${t.accountDetails.accId}_${t.accountDetails.tokenId}`;
+          const accLabel = accMap.get(k) || t.accountDetails.coin || '';
+          if (accLabel) sub = sub ? `${escapeHTML(accLabel)} • ${sub}` : escapeHTML(accLabel);
+        }
+        return `<div class="heatmap-detail-row" onclick="showTransactionModal(${t.id})">
+          <div class="heatmap-detail-row-main">
+            <div class="heatmap-detail-row-title">${escapeHTML(t.category || 'Расход')}</div>
+            ${sub ? `<div class="heatmap-detail-row-sub">${sub}</div>` : ''}
+          </div>
+          <div class="heatmap-detail-row-amt sensitive-val">-${fmt(getTxRub(t))}\u00A0₽</div>
+        </div>`;
+      }).join('')}</div>`
+    : '<div class="text-xs text-muted mt-2">В этот день расходов не было</div>';
+
+  box.innerHTML = `
+    <div class="heatmap-detail-head">
+      <span class="heatmap-detail-date">${dateTitle}${dayTxs.length ? ` • ${dayTxs.length} оп.` : ''}</span>
+      <span class="heatmap-detail-total sensitive-val">${total > 0 ? fmt(total) + '\u00A0₽' : '0\u00A0₽'}</span>
+    </div>
+    ${rowsHtml}
+  `;
+  box.style.display = 'block';
+}
+
 function renderHeatmap() {
   const el = document.getElementById('heatmap-container');
+  const detailBox = document.getElementById('heatmap-day-detail');
   const now = new Date();
   let tY, tM;
   if (analyticsPeriod === 'current_month') { tY = now.getFullYear(); tM = now.getMonth(); }
@@ -6737,11 +7045,16 @@ function renderHeatmap() {
     const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     tY = d.getFullYear(); tM = d.getMonth();
   } else {
+    selectedHeatmapDate = null;
+    if (detailBox) { detailBox.style.display = 'none'; detailBox.innerHTML = ''; }
     el.innerHTML = '<div class="text-muted text-sm text-center" style="padding:16px">Календарь доступен при выборе «Месяц» или «Прошлый»</div>';
     return;
   }
 
   const prefix = `${tY}-${String(tM + 1).padStart(2, '0')}`;
+  if (selectedHeatmapDate && !selectedHeatmapDate.startsWith(prefix)) {
+    selectedHeatmapDate = null;
+  }
   const dim = new Date(tY, tM + 1, 0).getDate();
   const dayT = {};
   let mx = 0;
@@ -6766,10 +7079,13 @@ function renderHeatmap() {
       else bg = 'rgba(255,59,48,.72)';
     }
     const shortVal = v >= 1000 ? (v / 1000).toFixed(1) + 'k' : (v > 0 ? Math.round(v) : '');
-    h += `<div class="heatmap-cell" style="background:${bg}" title="${d} число: ${fmt(v)} ₽">${d}${shortVal ? `<span class="sensitive-val">${shortVal}</span>` : ''}</div>`;
+    const dateStr = `${prefix}-${String(d).padStart(2, '0')}`;
+    const selCls = dateStr === selectedHeatmapDate ? ' selected' : '';
+    h += `<button type="button" class="heatmap-cell${selCls}" data-date="${dateStr}" style="background:${bg}" onclick="selectHeatmapDay('${dateStr}')" aria-label="${d} число: ${fmt(v)} ₽">${d}${shortVal ? `<span class="sensitive-val">${shortVal}</span>` : ''}</button>`;
   }
   h += '</div>';
   el.innerHTML = h;
+  renderHeatmapDayDetail();
 }
 
 function renderDayOfWeekChart() {
@@ -6804,16 +7120,22 @@ function renderDayOfWeekChart() {
     data: {
       labels: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'],
       datasets: [{
+        label: 'Расходы',
         data: dow,
         backgroundColor: dow.map((v, i) => v === maxV && v > 0 ? danger : (i >= 5 ? indigo : blue)),
-        borderRadius: 7
+        borderRadius: 7,
+        maxBarThickness: 28
       }]
     },
     options: {
-      plugins: { legend: { display: false } },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: getMobileTooltipConfig({ unit: 'rub' })
+      },
       scales: {
-        x: { grid: { display: false } },
-        y: { grid: { display: false }, ticks: { font: { size: 10 }, callback: v => fmt(v) } }
+        x: getMobileXAxis(7),
+        y: getMobileYAxis({ unit: 'rub', beginAtZero: true })
       }
     }
   });
@@ -6910,14 +7232,14 @@ function renderNetWorthChart() {
     const pct = Math.abs(first) > 100 ? Math.round((diff / Math.abs(first)) * 100) : null;
     if (chip) {
       chip.textContent = `${diff >= 0 ? '+' : ''}${fmt(diff)} ₽${pct !== null ? ` (${diff >= 0 ? '+' : ''}${pct}%)` : ''}`;
-      chip.className = 'chip ' + (diff >= 0 ? 'chip-accent' : 'chip-danger');
+      chip.className = 'chip sensitive-val ' + (diff >= 0 ? 'chip-accent' : 'chip-danger');
     }
     if (meta) {
       const snapCnt = Object.keys(state.netWorthHistory || {}).length;
       meta.textContent = `Начало: ${fmt(first)} ₽ → Сейчас: ${fmt(last)} ₽ • Снимков: ${snapCnt}`;
     }
   } else {
-    if (chip) { chip.textContent = `${fmt(getNetCapital().net)} ₽`; chip.className = 'chip chip-blue'; }
+    if (chip) { chip.textContent = `${fmt(getNetCapital().net)} ₽`; chip.className = 'chip sensitive-val chip-blue'; }
     if (meta) meta.textContent = 'Снимки капитала сохраняются автоматически каждый день';
   }
 
@@ -6937,20 +7259,24 @@ function renderNetWorthChart() {
         label: 'Чистый капитал',
         data: values,
         borderColor: lineCol,
-        backgroundColor: lineCol + '22',
+        backgroundColor: lineCol + '20',
         fill: true,
+        spanGaps: true,
         tension: 0.3,
         pointRadius: valid.length <= 15 ? 3 : 0,
         pointBackgroundColor: lineCol,
-        borderWidth: 2.5
+        borderWidth: 2.4
       }]
     },
     options: {
-      plugins: { legend: { display: false } },
       interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: getMobileTooltipConfig({ unit: 'rub' })
+      },
       scales: {
-        x: { grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 8 } },
-        y: { grid: { display: false }, ticks: { font: { size: 10 }, callback: v => fmt(v) + ' ₽' } }
+        x: getMobileXAxis(6),
+        y: getMobileYAxis({ unit: 'rub' })
       }
     }
   });
@@ -6992,17 +7318,20 @@ function renderNetPercentChart() {
     data: {
       labels: tl.labels,
       datasets: [
-        { type: 'line', label: '% трат от дохода', data: generatePercentData(analyticsPeriod), borderColor: indigo, backgroundColor: indigo, borderWidth: 2, pointRadius: 2.5, yAxisID: 'y1', tension: 0.3 },
-        { type: 'bar', label: 'Чистый поток', data: generateNetData(analyticsPeriod), backgroundColor: c => c.raw >= 0 ? accent : danger, borderRadius: 5, yAxisID: 'y' }
+        { type: 'line', label: '% трат', tooltipUnit: 'percent', data: generatePercentData(analyticsPeriod), borderColor: indigo, backgroundColor: indigo, borderWidth: 2, pointRadius: tl.labels.length <= 15 ? 2.5 : 0, yAxisID: 'y1', tension: 0.3 },
+        { type: 'bar', label: 'Чистый поток', tooltipUnit: 'rub', tooltipSigned: true, data: generateNetData(analyticsPeriod), backgroundColor: c => c.raw >= 0 ? accent : danger, borderRadius: 5, maxBarThickness: 18, yAxisID: 'y' }
       ]
     },
     options: {
-      plugins: { legend: { display: true, position: 'bottom', labels: { font: { size: 10.5 }, usePointStyle: true } } },
       interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: true, position: 'bottom', labels: { font: { size: 10.5 }, boxWidth: 8, padding: 12, usePointStyle: true } },
+        tooltip: getMobileTooltipConfig({ unit: 'rub' })
+      },
       scales: {
-        x: { grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 8 } },
-        y: { grid: { display: false }, ticks: { font: { size: 10 } } },
-        y1: { grid: { drawOnChartArea: false }, ticks: { font: { size: 10 }, callback: v => v + '%' }, min: 0, position: 'right' }
+        x: getMobileXAxis(6),
+        y: getMobileYAxis({ unit: 'rub' }),
+        y1: { ...getMobileYAxis({ unit: 'percent', position: 'right', beginAtZero: true, drawGrid: false }), suggestedMax: 100 }
       }
     }
   });
@@ -7019,15 +7348,19 @@ function renderTrendChart() {
     data: {
       labels: tl.labels,
       datasets: [
-        { label: 'Доходы', data: generateTrendData('income', analyticsPeriod), backgroundColor: accent, borderRadius: 5 },
-        { label: 'Расходы', data: generateTrendData('expense', analyticsPeriod), backgroundColor: danger, borderRadius: 5 }
+        { label: 'Доходы', data: generateTrendData('income', analyticsPeriod), backgroundColor: accent, borderRadius: 5, maxBarThickness: 16 },
+        { label: 'Расходы', data: generateTrendData('expense', analyticsPeriod), backgroundColor: danger, borderRadius: 5, maxBarThickness: 16 }
       ]
     },
     options: {
-      plugins: { legend: { display: true, position: 'bottom', labels: { font: { size: 10.5 }, usePointStyle: true } } },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: true, position: 'bottom', labels: { font: { size: 10.5 }, boxWidth: 8, padding: 12, usePointStyle: true } },
+        tooltip: getMobileTooltipConfig({ unit: 'rub' })
+      },
       scales: {
-        x: { grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 8 } },
-        y: { grid: { display: false }, ticks: { font: { size: 10 } } }
+        x: getMobileXAxis(6),
+        y: getMobileYAxis({ unit: 'rub', beginAtZero: true })
       }
     }
   });
@@ -7082,29 +7415,51 @@ function initDeepCharts() {
   const accent = cs.getPropertyValue('--accent').trim();
   const danger = cs.getPropertyValue('--danger').trim();
   const blue = cs.getPropertyValue('--blue').trim();
+  const ptR = tl.labels.length <= 15 ? 3 : 0;
 
   const cf = document.getElementById('analytics-freq-select').value || (state.categories.expense[0] ? `cat_${state.categories.expense[0]}` : '');
   if (charts.freqHistory) charts.freqHistory.destroy();
   charts.freqHistory = new Chart(document.getElementById('chartFreqHistory'), {
     type: 'bar',
-    data: { labels: tl.labels, datasets: [{ label: 'Покупок', data: cf ? generateFreqData(cf, period) : [0], backgroundColor: blue, borderRadius: 5 }] },
-    options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 10 } } }, x: { grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 8 } } } }
+    data: { labels: tl.labels, datasets: [{ label: 'Покупок', data: cf ? generateFreqData(cf, period) : [0], backgroundColor: blue, borderRadius: 5, maxBarThickness: 18 }] },
+    options: {
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: false }, tooltip: getMobileTooltipConfig({ unit: 'count' }) },
+      scales: {
+        x: getMobileXAxis(6),
+        y: getMobileYAxis({ unit: 'count', beginAtZero: true, stepSize: 1 })
+      }
+    }
   });
 
   const ce = document.getElementById('analytics-exp-select').value || (state.categories.expense[0] ? `cat_${state.categories.expense[0]}` : '');
   if (charts.expHistory) charts.expHistory.destroy();
   charts.expHistory = new Chart(document.getElementById('chartExpHistory'), {
     type: 'line',
-    data: { labels: tl.labels, datasets: [{ data: ce ? generateHistoryData('expense', ce, period) : [0], borderColor: danger, pointBackgroundColor: danger, pointBorderColor: '#fff', pointBorderWidth: 2, pointRadius: 3, backgroundColor: 'rgba(255,59,48,.12)', fill: true, tension: 0.32 }] },
-    options: { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 8 } }, y: { grid: { display: false }, ticks: { font: { size: 10 } } } } }
+    data: { labels: tl.labels, datasets: [{ label: 'Расход', data: ce ? generateHistoryData('expense', ce, period) : [0], borderColor: danger, pointBackgroundColor: danger, pointBorderColor: '#fff', pointBorderWidth: 1.5, pointRadius: ptR, backgroundColor: 'rgba(255,59,48,.12)', fill: true, tension: 0.3, borderWidth: 2.2 }] },
+    options: {
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: false }, tooltip: getMobileTooltipConfig({ unit: 'rub' }) },
+      scales: {
+        x: getMobileXAxis(6),
+        y: getMobileYAxis({ unit: 'rub', beginAtZero: true })
+      }
+    }
   });
 
   const ci = document.getElementById('analytics-inc-select').value || (state.categories.income[0] ? `cat_${state.categories.income[0]}` : '');
   if (charts.incHistory) charts.incHistory.destroy();
   charts.incHistory = new Chart(document.getElementById('chartIncHistory'), {
     type: 'line',
-    data: { labels: tl.labels, datasets: [{ data: ci ? generateHistoryData('income', ci, period) : [0], borderColor: accent, pointBackgroundColor: accent, pointBorderColor: '#fff', pointBorderWidth: 2, pointRadius: 3, backgroundColor: 'rgba(52,199,89,.12)', fill: true, tension: 0.32 }] },
-    options: { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 8 } }, y: { grid: { display: false }, ticks: { font: { size: 10 } } } } }
+    data: { labels: tl.labels, datasets: [{ label: 'Доход', data: ci ? generateHistoryData('income', ci, period) : [0], borderColor: accent, pointBackgroundColor: accent, pointBorderColor: '#fff', pointBorderWidth: 1.5, pointRadius: ptR, backgroundColor: 'rgba(52,199,89,.12)', fill: true, tension: 0.3, borderWidth: 2.2 }] },
+    options: {
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: false }, tooltip: getMobileTooltipConfig({ unit: 'rub' }) },
+      scales: {
+        x: getMobileXAxis(6),
+        y: getMobileYAxis({ unit: 'rub', beginAtZero: true })
+      }
+    }
   });
 }
 
@@ -7129,7 +7484,7 @@ function renderComparison() {
   if (chip) {
     const totalDiff = curTotal - prevTotal;
     chip.textContent = `${totalDiff >= 0 ? '+' : ''}${fmt(totalDiff)} ₽ к пред. мес`;
-    chip.className = 'chip ' + (totalDiff > 0 ? 'chip-danger' : 'chip-accent');
+    chip.className = 'chip sensitive-val ' + (totalDiff > 0 ? 'chip-danger' : 'chip-accent');
   }
 
   const allCats = [...new Set([...Object.keys(curMap), ...Object.keys(prevMap)])];
@@ -7178,9 +7533,10 @@ function updateDeepCharts() {
   const expCat = document.getElementById('analytics-exp-select').value;
   const incCat = document.getElementById('analytics-inc-select').value;
   const freqCat = document.getElementById('analytics-freq-select').value;
+  const ptR = tl.labels.length <= 15 ? 3 : 0;
   if (freqCat) { charts.freqHistory.data.datasets[0].data = generateFreqData(freqCat, period); charts.freqHistory.data.labels = tl.labels; charts.freqHistory.update(); }
-  if (expCat) { charts.expHistory.data.datasets[0].data = generateHistoryData('expense', expCat, period); charts.expHistory.data.labels = tl.labels; charts.expHistory.update(); }
-  if (incCat) { charts.incHistory.data.datasets[0].data = generateHistoryData('income', incCat, period); charts.incHistory.data.labels = tl.labels; charts.incHistory.update(); }
+  if (expCat) { charts.expHistory.data.datasets[0].data = generateHistoryData('expense', expCat, period); charts.expHistory.data.datasets[0].pointRadius = ptR; charts.expHistory.data.labels = tl.labels; charts.expHistory.update(); }
+  if (incCat) { charts.incHistory.data.datasets[0].data = generateHistoryData('income', incCat, period); charts.incHistory.data.datasets[0].pointRadius = ptR; charts.incHistory.data.labels = tl.labels; charts.incHistory.update(); }
 }
 
 function updateAnalyticsCharts() { updateDeepCharts(); }
