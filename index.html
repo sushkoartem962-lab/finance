@@ -752,6 +752,14 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background: var(--surface-2);
   margin-bottom: 8px;
 }
+.insight-item.clickable {
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.14s ease;
+}
+.insight-item.clickable:active {
+  transform: scale(0.985);
+  background: var(--fill);
+}
 .insight-item:last-child { margin-bottom: 0; }
 .insight-badge {
   width: 28px;
@@ -771,6 +779,28 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .insight-body { flex: 1; min-width: 0; }
 .insight-title { font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 1.3; margin-bottom: 2px; }
 .insight-desc { font-size: 12.5px; color: var(--text-3); line-height: 1.35; }
+.insight-chevron {
+  align-self: center;
+  flex-shrink: 0;
+  color: var(--text-4);
+  display: flex;
+  align-items: center;
+}
+.insights-more-btn {
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  border: none;
+  background: var(--fill);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+.insights-more-btn:active { transform: scale(0.98); background: var(--fill-strong); }
 
 /* QUICK TEMPLATES STRIP */
 .quick-strip-wrap { margin: -2px 0 14px; }
@@ -2575,7 +2605,10 @@ const icons = {
   alert: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" x2="12" y1="9" y2="13"/><line x1="12" x2="12.01" y1="17" y2="17"/></svg>',
   alertCircle: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',
   shield: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
-  swap: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>'
+  swap: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>',
+  chevronRight: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+  calendar: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>',
+  sparkle: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>'
 };
 
 /* ============ UNIVERSAL SWIPE ENGINE (DELEGATED — LOW MEMORY) ============ */
@@ -2846,12 +2879,14 @@ function getTxIndex() {
   const txs = state.transactions || [];
   const rates = state.rates || {};
   const accounts = state.accounts || [];
+  const todayStr = getLocalDate();
   if (
     txIndexCache &&
     txIndexCache.txRef === txs &&
     txIndexCache.txLen === txs.length &&
     txIndexCache.ratesRef === rates &&
     txIndexCache.accountsRef === accounts &&
+    txIndexCache.todayStr === todayStr &&
     txIndexCache.usd === (rates.USD || 95) &&
     txIndexCache.eur === (rates.EUR || (rates.USD || 95) * 1.1)
   ) {
@@ -2860,6 +2895,7 @@ function getTxIndex() {
 
   const usd = rates.USD || 95;
   const eur = rates.EUR || usd * 1.1;
+  const todayMs = parseLocalDate(todayStr).getTime();
   const fiatCurById = new Map();
   for (let i = 0; i < accounts.length; i++) {
     const a = accounts[i];
@@ -2869,6 +2905,8 @@ function getTxIndex() {
   const byPrefix = new Map();
   const dailyNetFlow = new Map();
   const dailyExpMap = new Map();
+  const catScoreExp = new Map();
+  const catScoreInc = new Map();
   let minDateStr = '';
   const recent5 = [];
 
@@ -2968,9 +3006,19 @@ function getTxIndex() {
 
     if (t.type === 'income') {
       dailyNetFlow.set(d, (dailyNetFlow.get(d) || 0) + rub);
+      if (t.category) {
+        const daysAgo = Math.max(0, (todayMs - parseLocalDate(d).getTime()) / 864e5);
+        const weight = 1 / (1 + daysAgo / 30);
+        catScoreInc.set(t.category, (catScoreInc.get(t.category) || 0) + weight);
+      }
     } else if (t.type === 'expense') {
       dailyNetFlow.set(d, (dailyNetFlow.get(d) || 0) - rub);
       dailyExpMap.set(d, (dailyExpMap.get(d) || 0) + rub);
+      if (t.category) {
+        const daysAgo = Math.max(0, (todayMs - parseLocalDate(d).getTime()) / 864e5);
+        const weight = 1 / (1 + daysAgo / 30);
+        catScoreExp.set(t.category, (catScoreExp.get(t.category) || 0) + weight);
+      }
     }
   }
 
@@ -2991,6 +3039,7 @@ function getTxIndex() {
     txLen: txs.length,
     ratesRef: rates,
     accountsRef: accounts,
+    todayStr,
     usd,
     eur,
     byPrefix,
@@ -2998,11 +3047,25 @@ function getTxIndex() {
     flowSuffix,
     expDates,
     expValues,
+    catScoreExp,
+    catScoreInc,
     minDateStr,
     recent5,
     periodTxCache: new Map()
   };
   return txIndexCache;
+}
+
+function getOrderedCategories(type) {
+  const cats = state.categories[type] || [];
+  if (cats.length <= 1) {
+    return cats.map((name, origIdx) => ({ name, origIdx, score: 0 }));
+  }
+  const idx = getTxIndex();
+  const scoreMap = type === 'income' ? idx.catScoreInc : idx.catScoreExp;
+  return cats
+    .map((name, origIdx) => ({ name, origIdx, score: scoreMap.get(name) || 0 }))
+    .sort((a, b) => (b.score - a.score) || (a.origIdx - b.origIdx));
 }
 
 function getNetFlowAfter(idx, cutoffDate) {
@@ -4254,14 +4317,14 @@ function renderTxCategoryChips(type) {
   const wrap = document.getElementById('tx-category-chips');
   const cs = document.getElementById('tx-category');
   if (!wrap || !cs) return;
-  const cats = state.categories[type] || [];
-  if (!cats.length) {
+  const ordered = getOrderedCategories(type);
+  if (!ordered.length) {
     wrap.innerHTML = '<span class="text-xs text-muted" style="padding:6px 2px">Нет категорий — добавьте в Настройках</span>';
     return;
   }
   const cur = cs.value;
-  wrap.innerHTML = cats.map((c, idx) =>
-    `<button type="button" class="tx-cat-chip${c === cur ? ' active' : ''}" data-idx="${idx}" onclick="selectTxCategoryByIdx(${idx})">${escapeHTML(c)}</button>`
+  wrap.innerHTML = ordered.map(item =>
+    `<button type="button" class="tx-cat-chip${item.name === cur ? ' active' : ''}" data-idx="${item.origIdx}" onclick="selectTxCategoryByIdx(${item.origIdx})">${escapeHTML(item.name)}</button>`
   ).join('');
 }
 
@@ -4335,7 +4398,8 @@ function updateModalForm() {
     cr.style.display = 'flex';
     ar.style.display = 'none';
     al.textContent = 'Счёт';
-    cs.innerHTML = (state.categories[t] || []).map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
+    const orderedCats = getOrderedCategories(t);
+    cs.innerHTML = orderedCats.map(item => `<option value="${escapeHTML(item.name)}">${escapeHTML(item.name)}</option>`).join('');
     renderTxCategoryChips(t);
     populateAccountSelect(af, true);
     if (t === 'income') handleCategoryAutoAccount();
@@ -6229,14 +6293,27 @@ function formatHistoryDayLabel(dateStr, todayStr, yesterdayStr) {
   return base;
 }
 
-function renderHistory(resetLimit = true) {
+function openHistoryFiltered({ type = 'all', category = 'all', search = '' } = {}) {
+  historyTypeFilter = type;
+  document.querySelectorAll('#history-type-seg .segmented-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.htype === type);
+  });
+  const searchEl = document.getElementById('history-search');
+  if (searchEl) searchEl.value = search;
+  switchTab('history');
+  cancelAnimationFrame(tabRenderRaf);
+  dirtyTabs.history = false;
+  renderHistory(true, category, 'all');
+}
+
+function renderHistory(resetLimit = true, overrideCat = null, overrideAcc = null) {
   if (resetLimit) historyVisibleCount = HISTORY_PAGE_SIZE;
 
   const s = (document.getElementById('history-search')?.value || '').toLowerCase().trim();
   const fe = document.getElementById('history-category-filter');
   const fae = document.getElementById('history-account-filter');
-  const fCat = fe?.value || 'all';
-  const fAcc = fae?.value || 'all';
+  const fCat = overrideCat !== null ? overrideCat : (fe?.value || 'all');
+  const fAcc = overrideAcc !== null ? overrideAcc : (fae?.value || 'all');
 
   if (fe) {
     const uc = new Set();
@@ -6667,6 +6744,10 @@ function switchAnalyticsSection(sec, btn) {
   currentAnalyticsSection = sec;
   document.querySelectorAll('.analytics-nav-btn').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
+  else {
+    const b = document.querySelector(`.analytics-nav-btn[data-section="${sec}"]`);
+    if (b) b.classList.add('active');
+  }
   document.querySelectorAll('.analytics-section').forEach(s => s.classList.remove('active'));
   document.getElementById('analytics-' + sec).classList.add('active');
   renderAnalyticsSection(sec);
@@ -6675,6 +6756,7 @@ function switchAnalyticsSection(sec, btn) {
 function setAnalyticsPeriod(p) {
   if (p === 'custom') { showCustomPeriodModal(); return; }
   analyticsPeriod = p;
+  insightsExpanded = false;
   document.querySelectorAll('#analytics-period-seg .segmented-btn').forEach(b => b.classList.toggle('active', b.dataset.period === p));
   const periodLbl = document.getElementById('analytics-period-label');
   if (periodLbl) {
@@ -6704,6 +6786,7 @@ function showCustomPeriodModal() {
       analyticsCustomStart = s;
       analyticsCustomEnd = e;
       analyticsPeriod = 'custom';
+      insightsExpanded = false;
       document.querySelectorAll('#analytics-period-seg .segmented-btn').forEach(b => b.classList.toggle('active', b.dataset.period === 'custom'));
       const periodLbl = document.getElementById('analytics-period-label');
       if (periodLbl) periodLbl.textContent = `${s} — ${e}`;
@@ -6793,149 +6876,529 @@ function renderOverview() {
   renderTopMerchants();
 }
 
-function renderSmartInsights() {
+let insightsExpanded = false;
+let lastRenderedInsights = [];
+
+function pluralRu(n, one, few, many) {
+  const abs = Math.abs(Math.round(n)) % 100;
+  const n1 = abs % 10;
+  if (abs > 10 && abs < 20) return many;
+  if (n1 > 1 && n1 < 5) return few;
+  if (n1 === 1) return one;
+  return many;
+}
+
+function toggleInsightsExpanded() {
+  insightsExpanded = !insightsExpanded;
+  haptic(6);
+  paintSmartInsights();
+}
+
+function handleInsightClick(idx) {
+  const ins = lastRenderedInsights[idx];
+  if (!ins || !ins.action) return;
+  haptic(6);
+  const a = ins.action;
+  if (a.kind === 'category') {
+    openHistoryFiltered({ type: 'expense', category: a.value });
+  } else if (a.kind === 'note') {
+    openHistoryFiltered({ type: 'expense', search: a.value });
+  } else if (a.kind === 'recurring') {
+    switchTab('settings');
+    setTimeout(() => document.getElementById('settings-recurring-section')?.scrollIntoView({ behavior: 'smooth' }), 140);
+  } else if (a.kind === 'budgets') {
+    switchTab('settings');
+    setTimeout(() => document.getElementById('settings-budgets-section')?.scrollIntoView({ behavior: 'smooth' }), 140);
+  } else if (a.kind === 'goals') {
+    switchTab('accounts');
+    setTimeout(() => document.getElementById('accounts-goals-section')?.scrollIntoView({ behavior: 'smooth' }), 140);
+  } else if (a.kind === 'accounts') {
+    switchTab('accounts');
+  } else if (a.kind === 'analyticsSection') {
+    switchAnalyticsSection(a.value);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}
+
+function paintSmartInsights() {
   const listEl = document.getElementById('smart-insights-list');
   const chipEl = document.getElementById('insights-count-chip');
   if (!listEl) return;
 
+  const all = lastRenderedInsights;
+  if (chipEl) {
+    chipEl.textContent = all.length
+      ? `${all.length} ${pluralRu(all.length, 'вывод', 'вывода', 'выводов')}`
+      : 'Пульс';
+  }
+
+  if (!all.length) {
+    listEl.innerHTML = '<div class="text-muted text-sm text-center" style="padding:12px">Добавьте больше операций, чтобы появились персональные финансовые выводы</div>';
+    return;
+  }
+
+  const visibleCount = insightsExpanded ? all.length : Math.min(4, all.length);
+  const visible = all.slice(0, visibleCount);
+  const hiddenCount = all.length - visibleCount;
+
+  let html = visible.map((ins, i) => {
+    const clickable = !!ins.action;
+    const titleSensitive = /[₽$€]/.test(ins.title) ? ' sensitive-val' : '';
+    return `
+      <div class="insight-item${clickable ? ' clickable' : ''}"${clickable ? ` role="button" tabindex="0" onclick="handleInsightClick(${i})"` : ''}>
+        <div class="insight-badge ${ins.type}">${ins.icon}</div>
+        <div class="insight-body">
+          <div class="insight-title${titleSensitive}">${escapeHTML(ins.title)}</div>
+          <div class="insight-desc sensitive-val">${escapeHTML(ins.desc)}</div>
+        </div>
+        ${clickable ? `<div class="insight-chevron">${icons.chevronRight}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+
+  if (all.length > 4) {
+    const btnText = insightsExpanded
+      ? 'Свернуть'
+      : `Показать ещё ${hiddenCount} ${pluralRu(hiddenCount, 'вывод', 'вывода', 'выводов')}`;
+    html += `<button type="button" class="insights-more-btn" onclick="toggleInsightsExpanded()">${btnText}</button>`;
+  }
+
+  listEl.innerHTML = html;
+}
+
+function computeSmartInsights() {
   const insights = [];
+  const idx = getTxIndex();
   const now = new Date();
   const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const pmDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const prevMonth = `${pmDate.getFullYear()}-${String(pmDate.getMonth() + 1).padStart(2, '0')}`;
   const curDay = now.getDate();
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const isMonthPeriod = analyticsPeriod === 'current_month' || analyticsPeriod === 'last_month';
+  const targetMonthDate = analyticsPeriod === 'last_month' ? pmDate : new Date(now.getFullYear(), now.getMonth(), 1);
+  const targetMonthPrefix = `${targetMonthDate.getFullYear()}-${String(targetMonthDate.getMonth() + 1).padStart(2, '0')}`;
 
   const pTx = getPeriodTx();
-  let pInc = 0, pExp = 0;
+  let pInc = 0, pExp = 0, expCnt = 0;
+  let smallSum = 0, smallCnt = 0;
+  let wkdaySum = 0, wkndSum = 0;
   const pCatMap = {};
-  pTx.forEach(t => {
+  const noteMap = {};
+
+  for (let i = 0; i < pTx.length; i++) {
+    const t = pTx[i];
     const r = getTxRub(t);
-    if (t.type === 'income') pInc += r;
-    if (t.type === 'expense') { pExp += r; pCatMap[t.category] = (pCatMap[t.category] || 0) + r; }
-  });
-
-  if (analyticsPeriod === 'current_month') {
-    const idx = getTxIndex();
-    let prevToDayExp = 0;
-    for (let day = 1; day <= curDay; day++) {
-      const ds = `${prevMonth}-${String(day).padStart(2, '0')}`;
-      prevToDayExp += idx.byPrefix.get(ds)?.exp || 0;
-    }
-
-    if (prevToDayExp > 0 && pExp > 0) {
-      const diffPct = Math.round(((pExp - prevToDayExp) / prevToDayExp) * 100);
-      if (diffPct >= 15) {
-        insights.push({
-          type: 'bad',
-          icon: icons.trendUp,
-          title: `Траты идут на ${diffPct}% быстрее прошлого месяца`,
-          desc: `К ${curDay}-му числу потрачено ${fmt(pExp)} ₽ против ${fmt(prevToDayExp)} ₽ в прошлом месяце.`
-        });
-      } else if (diffPct <= -10) {
-        insights.push({
-          type: 'good',
-          icon: icons.trendDown,
-          title: `Экономия ${Math.abs(diffPct)}% к прошлому месяцу`,
-          desc: `К ${curDay}-му числу потрачено на ${fmt(prevToDayExp - pExp)} ₽ меньше, чем в аналогичный период.`
-        });
-      } else {
-        insights.push({
-          type: 'info',
-          icon: icons.activity,
-          title: 'Ровный темп расходов',
-          desc: `Вы идёте почти вровень с прошлым месяцем (${diffPct >= 0 ? '+' : ''}${diffPct}%).`
-        });
+    if (t.type === 'income') {
+      pInc += r;
+    } else if (t.type === 'expense') {
+      pExp += r;
+      expCnt++;
+      if (t.category) pCatMap[t.category] = (pCatMap[t.category] || 0) + r;
+      if (r > 0 && r < 500) { smallSum += r; smallCnt++; }
+      if (t.date) {
+        const dow = parseLocalDate(t.date).getDay();
+        if (dow === 0 || dow === 6) wkndSum += r;
+        else wkdaySum += r;
+      }
+      if (t.note && t.note.trim()) {
+        const rawNote = t.note.trim();
+        const nk = rawNote.toLowerCase();
+        if (!noteMap[nk]) noteMap[nk] = { label: rawNote, sum: 0, count: 0 };
+        noteMap[nk].sum += r;
+        noteMap[nk].count++;
       }
     }
   }
 
-  const budgetAlerts = [];
-  Object.keys(state.budgets).forEach(cat => {
-    const lim = state.budgets[cat];
-    const spent = pCatMap[cat] || 0;
-    const projected = analyticsPeriod === 'current_month' ? (spent / Math.max(1, curDay)) * daysInMonth : spent;
-    if (spent > lim) {
-      budgetAlerts.push({ cat, over: spent - lim, exceeded: true });
-    } else if (analyticsPeriod === 'current_month' && projected > lim * 1.1 && spent > 0) {
-      budgetAlerts.push({ cat, over: projected - lim, exceeded: false });
-    }
-  });
-  if (budgetAlerts.length) {
-    const topAlert = budgetAlerts.sort((a, b) => (b.exceeded ? 1 : 0) - (a.exceeded ? 1 : 0) || b.over - a.over)[0];
-    insights.push({
-      type: topAlert.exceeded ? 'bad' : 'warn',
-      icon: topAlert.exceeded ? icons.alertCircle : icons.alert,
-      title: topAlert.exceeded
-        ? `Лимит «${topAlert.cat}» превышен на ${fmt(topAlert.over)} ₽`
-        : `Риск перерасхода по «${topAlert.cat}»`,
-      desc: topAlert.exceeded
-        ? `Всего категорий с риском: ${budgetAlerts.length}. Пересмотрите траты в этом направлении.`
-        : `При текущем темпе к концу месяца перерасход составит ~${fmt(topAlert.over)} ₽.`
-    });
-  }
+  const highlightedCats = new Set();
 
-  const sortedCats = Object.entries(pCatMap).sort((a, b) => b[1] - a[1]);
-  if (sortedCats.length && pExp > 0) {
-    const [topCat, topSum] = sortedCats[0];
-    const share = Math.round((topSum / pExp) * 100);
-    if (share >= 35) {
+  // 1. Лимиты бюджетов (только для месячных периодов)
+  if (isMonthPeriod) {
+    const budgetAlerts = [];
+    Object.keys(state.budgets || {}).forEach(cat => {
+      const lim = state.budgets[cat];
+      if (!(lim > 0)) return;
+      const spent = pCatMap[cat] || 0;
+      const projected = analyticsPeriod === 'current_month' ? (spent / Math.max(1, curDay)) * daysInMonth : spent;
+      if (spent > lim) {
+        budgetAlerts.push({ cat, over: spent - lim, exceeded: true });
+      } else if (analyticsPeriod === 'current_month' && curDay >= 3 && projected > lim * 1.1 && spent > 0) {
+        budgetAlerts.push({ cat, over: projected - lim, exceeded: false });
+      }
+    });
+    if (budgetAlerts.length) {
+      const topAlert = budgetAlerts.sort((a, b) => (b.exceeded ? 1 : 0) - (a.exceeded ? 1 : 0) || b.over - a.over)[0];
+      highlightedCats.add(topAlert.cat);
       insights.push({
-        type: 'info',
-        icon: icons.target,
-        title: `«${topCat}» занимает ${share}% всех расходов`,
-        desc: `Потрачено ${fmt(topSum)} ₽ из ${fmt(pExp)} ₽ за выбранный период.`
+        priority: topAlert.exceeded ? 98 : 86,
+        type: topAlert.exceeded ? 'bad' : 'warn',
+        icon: topAlert.exceeded ? icons.alertCircle : icons.alert,
+        title: topAlert.exceeded
+          ? `Лимит «${topAlert.cat}» превышен на ${fmt(topAlert.over)} ₽`
+          : `Риск перерасхода по «${topAlert.cat}»`,
+        desc: topAlert.exceeded
+          ? (budgetAlerts.length > 1 ? `Всего категорий с риском: ${budgetAlerts.length}. Нажмите, чтобы открыть операции.` : 'Нажмите, чтобы посмотреть траты по этой категории.')
+          : `При текущем темпе к концу месяца перерасход составит ~${fmt(topAlert.over)} ₽.`,
+        action: { kind: 'category', value: topAlert.cat }
       });
     }
   }
 
+  // 2. Аномальный всплеск по категории к среднему за предыдущие 3 месяца
+  if (isMonthPeriod && pExp > 0) {
+    const histMonthPrefixes = [];
+    for (let k = 1; k <= 3; k++) {
+      const md = new Date(targetMonthDate.getFullYear(), targetMonthDate.getMonth() - k, 1);
+      histMonthPrefixes.push(`${md.getFullYear()}-${String(md.getMonth() + 1).padStart(2, '0')}`);
+    }
+    const dayScale = analyticsPeriod === 'current_month' ? Math.max(0.25, curDay / daysInMonth) : 1;
+    let bestAnomaly = null;
+
+    Object.entries(pCatMap).forEach(([cat, curSpent]) => {
+      if (curSpent < 1500) return;
+      let histSum = 0, histMonthsWithData = 0;
+      for (let k = 0; k < histMonthPrefixes.length; k++) {
+        const val = idx.byPrefix.get(histMonthPrefixes[k])?.expByCat.get(cat) || 0;
+        if (val > 0) { histSum += val; histMonthsWithData++; }
+      }
+      if (histMonthsWithData === 0) return;
+      const avgMonthly = histSum / Math.max(histMonthsWithData, 2);
+      if (avgMonthly < 500) return;
+
+      const fullRatio = curSpent / avgMonthly;
+      const paceExpected = avgMonthly * dayScale;
+      const paceRatio = curDay >= 7 && analyticsPeriod === 'current_month' ? (curSpent / Math.max(500, paceExpected)) : fullRatio;
+      const useFull = fullRatio >= 1.45;
+      const ratio = useFull ? fullRatio : paceRatio;
+      const excess = useFull ? (curSpent - avgMonthly) : (curSpent - paceExpected);
+
+      if (ratio >= 1.5 && excess >= 1500) {
+        if (!bestAnomaly || ratio * Math.log10(curSpent) > bestAnomaly.score) {
+          bestAnomaly = { cat, curSpent, avgMonthly, ratio, useFull, score: ratio * Math.log10(curSpent) };
+        }
+      }
+    });
+
+    if (bestAnomaly) {
+      highlightedCats.add(bestAnomaly.cat);
+      const mult = bestAnomaly.ratio >= 10 ? Math.round(bestAnomaly.ratio) : bestAnomaly.ratio.toFixed(1);
+      insights.push({
+        priority: bestAnomaly.ratio >= 2 ? 93 : 87,
+        type: 'warn',
+        icon: icons.trendUp,
+        title: `«${bestAnomaly.cat}» в ${mult}× выше обычного`,
+        desc: bestAnomaly.useFull
+          ? `Уже потрачено ${fmt(bestAnomaly.curSpent)} ₽ против средних ${fmt(bestAnomaly.avgMonthly)} ₽/мес.`
+          : `К ${curDay}-му числу потрачено ${fmt(bestAnomaly.curSpent)} ₽ при средней норме ~${fmt(bestAnomaly.avgMonthly)} ₽/мес.`,
+        action: { kind: 'category', value: bestAnomaly.cat }
+      });
+    }
+  }
+
+  // 3. Дефицит или норма сбережений
   if (pInc > 0) {
     const sr = Math.round(((pInc - pExp) / pInc) * 100);
-    if (sr >= 25) {
+    if (sr < 0) {
       insights.push({
+        priority: 90,
+        type: 'bad',
+        icon: icons.trendDown,
+        title: `Расходы превышают доходы на ${fmt(pExp - pInc)} ₽`,
+        desc: 'Капитал в этом периоде сокращается — проверьте крупные разовые покупки.',
+        action: { kind: 'analyticsSection', value: 'balance' }
+      });
+    } else if (sr >= 25) {
+      insights.push({
+        priority: 58,
         type: 'good',
         icon: icons.shield,
         title: `Отличная норма сбережений — ${sr}%`,
         desc: `Свободный остаток за период составил +${fmt(pInc - pExp)} ₽.`
       });
-    } else if (sr < 0) {
+    }
+  }
+
+  // 4. Прогноз конца месяца с учётом неоплаченных подписок
+  const unpaidRec = (state.recurring || []).filter(r => r.lastPaidMonth !== curMonth);
+  const unpaidSum = unpaidRec.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  let recurringMentionedInForecast = false;
+
+  if (analyticsPeriod === 'current_month' && curDay >= 4 && pInc > 0 && pExp > 0) {
+    const projExp = (pExp / curDay) * daysInMonth + unpaidSum;
+    const projNet = pInc - projExp;
+    if (projNet < -1000 && pInc >= pExp) {
+      recurringMentionedInForecast = unpaidRec.length > 0;
       insights.push({
-        type: 'bad',
-        icon: icons.trendDown,
-        title: `Расходы превышают доходы на ${fmt(pExp - pInc)} ₽`,
-        desc: 'Капитал в этом периоде сокращается — проверьте крупные разовые покупки.'
+        priority: 85,
+        type: 'warn',
+        icon: icons.alert,
+        title: `Риск минуса к концу месяца: -${fmt(Math.abs(projNet))} ₽`,
+        desc: unpaidRec.length
+          ? `С учётом темпа трат и ${unpaidRec.length} ${pluralRu(unpaidRec.length, 'неоплаченной подписки', 'неоплаченных подписок', 'неоплаченных подписок')} на ${fmt(unpaidSum)} ₽.`
+          : `При темпе ~${fmt(pExp / curDay)} ₽/день расходы обгонят доходы до конца месяца.`,
+        action: unpaidRec.length ? { kind: 'recurring' } : { kind: 'analyticsSection', value: 'spending' }
+      });
+    } else if (projNet > 2000 && unpaidRec.length > 0) {
+      recurringMentionedInForecast = true;
+      insights.push({
+        priority: 55,
+        type: 'good',
+        icon: icons.repeat,
+        title: `Прогноз остатка месяца: +${fmt(projNet)} ₽`,
+        desc: `Уже с вычетом ${unpaidRec.length} ${pluralRu(unpaidRec.length, 'предстоящей подписки', 'предстоящих подписок', 'предстоящих подписок')} на ${fmt(unpaidSum)} ₽.`,
+        action: { kind: 'recurring' }
       });
     }
   }
 
-  const unpaidRec = (state.recurring || []).filter(r => r.lastPaidMonth !== curMonth);
-  if (unpaidRec.length && analyticsPeriod === 'current_month') {
-    const unpaidSum = unpaidRec.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  // 5. Предстоящие подписки (если не вошли в прогноз)
+  if (unpaidRec.length && analyticsPeriod === 'current_month' && !recurringMentionedInForecast) {
     insights.push({
+      priority: 76,
       type: 'warn',
       icon: icons.repeat,
       title: `Предстоят подписки: ${unpaidRec.length} шт. на ${fmt(unpaidSum)} ₽`,
-      desc: 'Учтите эти обязательные списания в свободном остатке до конца месяца.'
+      desc: 'Нажмите, чтобы отметить оплаченные или проверить график списаний.',
+      action: { kind: 'recurring' }
     });
   }
 
-  const finalInsights = insights.slice(0, 4);
-  if (chipEl) chipEl.textContent = finalInsights.length ? `${finalInsights.length} вывода` : 'Пульс';
-
-  if (!finalInsights.length) {
-    listEl.innerHTML = '<div class="text-muted text-sm text-center" style="padding:12px">Добавьте больше операций, чтобы появились персональные финансовые выводы</div>';
-    return;
+  // 6. Темп расходов к прошлому месяцу на эту же дату
+  if (analyticsPeriod === 'current_month') {
+    let prevToDayExp = 0;
+    for (let day = 1; day <= curDay; day++) {
+      const ds = `${prevMonth}-${String(day).padStart(2, '0')}`;
+      prevToDayExp += idx.byPrefix.get(ds)?.exp || 0;
+    }
+    if (prevToDayExp > 0 && pExp > 0) {
+      const diffPct = Math.round(((pExp - prevToDayExp) / prevToDayExp) * 100);
+      if (diffPct >= 15) {
+        insights.push({
+          priority: 80,
+          type: 'bad',
+          icon: icons.trendUp,
+          title: `Траты идут на ${diffPct}% быстрее прошлого месяца`,
+          desc: `К ${curDay}-му числу потрачено ${fmt(pExp)} ₽ против ${fmt(prevToDayExp)} ₽ в прошлом месяце.`,
+          action: { kind: 'analyticsSection', value: 'spending' }
+        });
+      } else if (diffPct <= -10) {
+        insights.push({
+          priority: 64,
+          type: 'good',
+          icon: icons.trendDown,
+          title: `Экономия ${Math.abs(diffPct)}% к прошлому месяцу`,
+          desc: `К ${curDay}-му числу потрачено на ${fmt(prevToDayExp - pExp)} ₽ меньше, чем в аналогичный период.`,
+          action: { kind: 'analyticsSection', value: 'spending' }
+        });
+      } else {
+        insights.push({
+          priority: 32,
+          type: 'info',
+          icon: icons.activity,
+          title: 'Ровный темп расходов',
+          desc: `Вы идёте почти вровень с прошлым месяцем (${diffPct >= 0 ? '+' : ''}${diffPct}%).`,
+          action: { kind: 'analyticsSection', value: 'spending' }
+        });
+      }
+    }
   }
 
-  listEl.innerHTML = finalInsights.map(ins => `
-    <div class="insight-item">
-      <div class="insight-badge ${ins.type}">${ins.icon}</div>
-      <div class="insight-body">
-        <div class="insight-title">${escapeHTML(ins.title)}</div>
-        <div class="insight-desc sensitive-val">${escapeHTML(ins.desc)}</div>
-      </div>
-    </div>
-  `).join('');
+  // 7. Пульс целей накопления с дедлайном
+  const todayLocal = parseLocalDate(getLocalDate());
+  const activeDeadlineGoals = (state.goals || [])
+    .map(g => {
+      if (!g.deadline || !(g.target > 0)) return null;
+      const cur = g.currency || 'RUB';
+      const total = getGoalTotal(g);
+      const left = Math.max(0, g.target - total);
+      const daysLeft = Math.ceil((parseLocalDate(g.deadline) - todayLocal) / 864e5);
+      if (left <= 0 || daysLeft <= 0) return null;
+      const leftRub = left * getGoalCurrencyRateRub(cur);
+      const monthsLeft = Math.max(1, daysLeft / 30.44);
+      const needPerMonthRub = leftRub / monthsLeft;
+      const pct = Math.min(100, Math.round((total / g.target) * 100));
+      return { g, cur, left, daysLeft, leftRub, needPerMonthRub, pct };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.daysLeft - b.daysLeft);
+
+  if (activeDeadlineGoals.length) {
+    const tg = activeDeadlineGoals[0];
+    const dlText = parseLocalDate(tg.g.deadline).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+    const monthlyNet = isMonthPeriod ? (pInc - pExp) : 0;
+    const behindPace = pInc > 0 && isMonthPeriod && tg.needPerMonthRub > Math.max(0, monthlyNet) && tg.needPerMonthRub > pInc * 0.25;
+    insights.push({
+      priority: behindPace ? 78 : 53,
+      type: behindPace ? 'warn' : 'info',
+      icon: icons.target,
+      title: behindPace
+        ? `Цель «${tg.g.name}» требует ~${fmt(tg.needPerMonthRub)} ₽/мес`
+        : `Цель «${tg.g.name}»: собрано ${tg.pct}%`,
+      desc: `Осталось ${fmtGoalAmount(tg.left, tg.cur)} до ${dlText} (~${fmt(tg.needPerMonthRub)} ₽/мес).`,
+      action: { kind: 'goals' }
+    });
+  }
+
+  // 8. «Тихие утечки»: частый мерчант по комментарию или мелкие чеки < 500 ₽
+  if (pExp > 0) {
+    const topMerch = Object.values(noteMap)
+      .filter(m => m.count >= 4 && (m.sum / pExp >= 0.08 || m.sum >= 2500))
+      .sort((a, b) => b.sum - a.sum)[0];
+    if (topMerch) {
+      const mShare = Math.round((topMerch.sum / pExp) * 100);
+      insights.push({
+        priority: 72,
+        type: 'info',
+        icon: icons.sparkle,
+        title: `«${topMerch.label}» — ${topMerch.count} ${pluralRu(topMerch.count, 'раз', 'раза', 'раз')} на ${fmt(topMerch.sum)} ₽`,
+        desc: `Повторяющаяся трата заняла ${mShare}% расходов за период. Нажмите, чтобы открыть список.`,
+        action: { kind: 'note', value: topMerch.label }
+      });
+    } else if (smallCnt >= 8 && (smallSum / pExp) >= 0.15) {
+      const smallPct = Math.round((smallSum / pExp) * 100);
+      insights.push({
+        priority: 68,
+        type: 'warn',
+        icon: icons.sparkle,
+        title: `Мелкие покупки до 500 ₽ — ${fmt(smallSum)} ₽`,
+        desc: `${smallCnt} небольших чеков незаметно заняли ${smallPct}% всех расходов за период.`,
+        action: { kind: 'analyticsSection', value: 'spending' }
+      });
+    }
+  }
+
+  // 9. Ретро-инсайт для «Года» и «Всего времени»: самый дорогой и экономный месяц
+  if (analyticsPeriod === 'current_year' || analyticsPeriod === 'all') {
+    const tl = getTimeline(analyticsPeriod);
+    const monthsData = [];
+    for (let i = 0; i < tl.prefixes.length; i++) {
+      const mp = tl.prefixes[i];
+      if (mp === curMonth && curDay < 15) continue; // не сравниваем неполный текущий месяц
+      const expVal = idx.byPrefix.get(mp)?.exp || 0;
+      if (expVal > 0) {
+        const [yy, mm] = mp.split('-').map(Number);
+        const label = new Date(yy, mm - 1, 1).toLocaleDateString('ru-RU', { month: 'long', year: analyticsPeriod === 'all' ? '2-digit' : undefined });
+        monthsData.push({ mp, label, expVal });
+      }
+    }
+    if (monthsData.length >= 3) {
+      monthsData.sort((a, b) => b.expVal - a.expVal);
+      const peak = monthsData[0];
+      const calm = monthsData[monthsData.length - 1];
+      insights.push({
+        priority: 66,
+        type: 'info',
+        icon: icons.calendar,
+        title: `Пик трат — ${peak.label} (${fmt(peak.expVal)} ₽)`,
+        desc: `Самый экономный месяц периода — ${calm.label} (${fmt(calm.expVal)} ₽).`,
+        action: { kind: 'analyticsSection', value: 'balance' }
+      });
+    }
+  }
+
+  // 10. Паттерн выходных vs будней
+  if (pExp >= 3000 && expCnt >= 6 && wkdaySum > 0 && wkndSum > 0) {
+    const wkdayAvg = wkdaySum / 5;
+    const wkndAvg = wkndSum / 2;
+    const ratio = wkndAvg / wkdayAvg;
+    if (ratio >= 1.6) {
+      const wkndShare = Math.round((wkndSum / pExp) * 100);
+      const mult = ratio >= 10 ? Math.round(ratio) : ratio.toFixed(1);
+      insights.push({
+        priority: 62,
+        type: 'warn',
+        icon: icons.calendar,
+        title: `В выходные траты в ${mult}× выше будней`,
+        desc: `На сб–вс пришлось ${wkndShare}% всех расходов (${fmt(wkndSum)} ₽).`,
+        action: { kind: 'analyticsSection', value: 'spending' }
+      });
+    }
+  }
+
+  // 11. Концентрация в одной категории (если не показана в бюджетах/аномалиях)
+  const sortedCats = Object.entries(pCatMap).sort((a, b) => b[1] - a[1]);
+  if (sortedCats.length >= 2 && pExp > 0) {
+    const [topCat, topSum] = sortedCats[0];
+    const share = Math.round((topSum / pExp) * 100);
+    if (share >= 40 && !highlightedCats.has(topCat)) {
+      insights.push({
+        priority: 56,
+        type: 'info',
+        icon: icons.target,
+        title: `«${topCat}» занимает ${share}% всех расходов`,
+        desc: `Потрачено ${fmt(topSum)} ₽ из ${fmt(pExp)} ₽. Нажмите, чтобы открыть операции.`,
+        action: { kind: 'category', value: topCat }
+      });
+    }
+  }
+
+  // 12. Дни без трат (Zero-Spend Days)
+  if (isMonthPeriod) {
+    const checkDays = analyticsPeriod === 'current_month'
+      ? curDay
+      : new Date(targetMonthDate.getFullYear(), targetMonthDate.getMonth() + 1, 0).getDate();
+    if (checkDays >= 5 && pExp > 0) {
+      let zeroDays = 0, curStreak = 0, maxStreak = 0;
+      for (let d = 1; d <= checkDays; d++) {
+        const ds = `${targetMonthPrefix}-${String(d).padStart(2, '0')}`;
+        const v = idx.byPrefix.get(ds)?.exp || 0;
+        if (v === 0) {
+          zeroDays++;
+          curStreak++;
+          if (curStreak > maxStreak) maxStreak = curStreak;
+        } else {
+          curStreak = 0;
+        }
+      }
+      if (zeroDays >= 3 && zeroDays / checkDays >= 0.2) {
+        insights.push({
+          priority: 50,
+          type: 'good',
+          icon: icons.calendar,
+          title: `Дней без трат: ${zeroDays} из ${checkDays}`,
+          desc: maxStreak >= 2
+            ? `Лучшая серия — ${maxStreak} ${pluralRu(maxStreak, 'день', 'дня', 'дней')} подряд без покупок.`
+            : 'Отличная финансовая дисциплина — нажмите, чтобы открыть календарь.',
+          action: { kind: 'analyticsSection', value: 'spending' }
+        });
+      }
+    }
+  }
+
+  // 13. Доля крипто-активов в капитале
+  const cap = getNetCapital();
+  if (cap.assets > 0) {
+    const usd = state.rates.USD || 95;
+    let cryptoRub = 0;
+    (state.accounts || []).forEach(a => {
+      if (a.type === 'crypto_wallet') {
+        (a.tokens || []).forEach(t => {
+          const r = t.coin === 'USDT' ? 1 : (state.rates[t.coin] || 0);
+          cryptoRub += t.balance * r * usd;
+        });
+      }
+    });
+    const cryptoPct = Math.round((cryptoRub / cap.assets) * 100);
+    if (cryptoPct >= 25) {
+      insights.push({
+        priority: 46,
+        type: 'info',
+        icon: icons.crypto,
+        title: `Крипто занимает ${cryptoPct}% всех активов`,
+        desc: `Стоимость крипто-кошельков: ${fmt(cryptoRub)} ₽ из ${fmt(cap.assets)} ₽.`,
+        action: { kind: 'accounts' }
+      });
+    }
+  }
+
+  insights.sort((a, b) => b.priority - a.priority);
+  return insights;
+}
+
+function renderSmartInsights() {
+  lastRenderedInsights = computeSmartInsights();
+  paintSmartInsights();
 }
 
 function renderPulseHero() {
