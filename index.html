@@ -1176,8 +1176,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: calc(100% - 32px);
   max-width: 428px;
   height: 62px;
-  padding: 5px;
-  gap: 4px;
+  padding: 6px;
+  gap: 3px;
   border-radius: 32px;
   background: rgba(255, 255, 255, 0.84);
   backdrop-filter: saturate(200%) blur(28px);
@@ -1196,13 +1196,15 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 .tab-btn {
   flex: 1;
+  min-width: 0;
+  padding: 0 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
   border: none;
-  border-radius: 26px;
+  border-radius: 25px;
   background: transparent;
   cursor: pointer;
   color: var(--text-3);
@@ -1220,15 +1222,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .tab-btn.active svg { stroke-width: 2.25; }
 
 /* FAB (Embedded Center Action) */
-.tab-bar {
-  padding: 6px;
-  gap: 3px;
-}
-.tab-btn {
-  min-width: 0;
-  padding: 0 2px;
-  border-radius: 25px;
-}
 .fab {
   flex: 0 0 50px;
   width: 50px;
@@ -2362,8 +2355,6 @@ function handleSwipeRowTap(innerEl, cb) {
   if (typeof cb === 'function') cb();
 }
 
-function bindSwipes() {}
-
 function initSwipeHandlers() {
   let activeWrap = null;
   let activeInn = null;
@@ -2610,6 +2601,35 @@ Chart.defaults.maintainAspectRatio = false;
 
 const chartColors = ['#007AFF', '#34C759', '#FF9500', '#FF3B30', '#5856D6', '#AF52DE', '#30B0C7', '#FF2D55', '#5AC8FA', '#A2845E', '#32ADE6', '#FFD60A'];
 
+let lastSyncedSnapshot = '';
+
+function canonicalizeSyncValue(val) {
+  if (val === null || val === undefined) return undefined;
+  if (Array.isArray(val)) {
+    const arr = val.map(canonicalizeSyncValue).filter(v => v !== undefined);
+    return arr.length ? arr : undefined;
+  }
+  if (typeof val === 'object') {
+    const keys = Object.keys(val).sort();
+    const out = {};
+    let hasKeys = false;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const cv = canonicalizeSyncValue(val[k]);
+      if (cv !== undefined) {
+        out[k] = cv;
+        hasKeys = true;
+      }
+    }
+    return hasKeys ? out : undefined;
+  }
+  return val;
+}
+
+function canonicalSyncKey(obj) {
+  return JSON.stringify(canonicalizeSyncValue(obj) ?? null);
+}
+
 const DB = {
   stopListen() {
     if (db && currentUser) db.ref(`users/${currentUser.uid}/financeState`).off();
@@ -2617,12 +2637,14 @@ const DB = {
   async save(s) {
     recordNetWorthSnapshot(s);
     const slim = getSlimStateForStorage(s);
+    lastSyncedSnapshot = canonicalSyncKey(slim);
     try { localStorage.setItem('financeState_v3', JSON.stringify(slim)); } catch (e) {}
     renderActiveTab(true);
     if (!db || !currentUser) return;
     try {
       await db.ref(`users/${currentUser.uid}/financeState`).set(slim);
     } catch (e) {
+      lastSyncedSnapshot = '';
       console.error(e);
       showToast('Ошибка синхронизации с облаком', 'error');
     }
@@ -3114,8 +3136,8 @@ function setTheme(m) {
   if (sel) sel.value = m;
   const lbl = document.getElementById('theme-current-label');
   if (lbl) lbl.textContent = m === 'light' ? 'Светлая' : m === 'dark' ? 'Тёмная' : 'Авто';
+  destroyCharts();
   DB.save(state);
-  rebuildCharts();
 }
 
 function applyTheme() {
@@ -3265,7 +3287,10 @@ function initAuth() {
   const wasAuthed = localStorage.getItem('fintracker_authed') === '1';
 
   if (cachedRaw) {
-    try { state = normalizeState(JSON.parse(cachedRaw)); } catch (e) {}
+    try {
+      state = normalizeState(JSON.parse(cachedRaw));
+      lastSyncedSnapshot = canonicalSyncKey(getSlimStateForStorage(state));
+    } catch (e) {}
   }
   applyTheme();
   applyPrivacyMode();
@@ -3301,9 +3326,14 @@ function initAuth() {
       db.ref(`users/${currentUser.uid}/financeState`).on('value', s => {
         if (s.exists()) {
           const v = s.val();
-          state = normalizeState(v);
-          recordNetWorthSnapshot(state);
-          try { localStorage.setItem('financeState_v3', JSON.stringify(getSlimStateForStorage(state))); } catch (e) {}
+          const nextState = normalizeState(v);
+          recordNetWorthSnapshot(nextState);
+          const nextSlim = getSlimStateForStorage(nextState);
+          const nextKey = canonicalSyncKey(nextSlim);
+          if (nextKey === lastSyncedSnapshot) return;
+          lastSyncedSnapshot = nextKey;
+          state = nextState;
+          try { localStorage.setItem('financeState_v3', JSON.stringify(nextSlim)); } catch (e) {}
           applyTheme();
           applyPrivacyMode();
           renderActiveTab(true);
@@ -3317,6 +3347,7 @@ function initAuth() {
       DB.stopListen();
       currentUser = null;
       isAppInitialized = false;
+      lastSyncedSnapshot = '';
       try { localStorage.removeItem('fintracker_authed'); } catch (e) {}
       showAuthUI();
     }
@@ -3581,29 +3612,25 @@ function showTransactionModal(txId = null) {
   updateModalForm();
   if (tx) {
     if (tx.category) {
-      setTimeout(() => {
-        const c = document.getElementById('tx-category');
-        if (c) c.value = tx.category;
-      }, 10);
+      const c = document.getElementById('tx-category');
+      if (c) c.value = tx.category;
     }
-    setTimeout(() => {
-      if (tx.type === 'transfer' && tx.transferDetails) {
-        const f = document.getElementById('tx-account');
-        const t = document.getElementById('tx-account-to');
-        if (f) f.value = tx.transferDetails.from;
-        if (t) t.value = tx.transferDetails.to;
-        isManualAmountTo = true;
-        updateAmountPlaceholder();
-      } else if (tx.accountDetails) {
-        const a = document.getElementById('tx-account');
-        const vk = tx.accountDetails.type === 'fiat'
-          ? `fiat_${tx.accountDetails.accId}`
-          : `crypto_${tx.accountDetails.accId}_${tx.accountDetails.tokenId}`;
-        if (a) a.value = vk;
-        updateAmountPlaceholder();
-        updateCalcPreview();
-      }
-    }, 10);
+    if (tx.type === 'transfer' && tx.transferDetails) {
+      const f = document.getElementById('tx-account');
+      const t = document.getElementById('tx-account-to');
+      if (f) f.value = tx.transferDetails.from;
+      if (t) t.value = tx.transferDetails.to;
+      isManualAmountTo = true;
+      updateAmountPlaceholder();
+    } else if (tx.accountDetails) {
+      const a = document.getElementById('tx-account');
+      const vk = tx.accountDetails.type === 'fiat'
+        ? `fiat_${tx.accountDetails.accId}`
+        : `crypto_${tx.accountDetails.accId}_${tx.accountDetails.tokenId}`;
+      if (a) a.value = vk;
+      updateAmountPlaceholder();
+      updateCalcPreview();
+    }
   }
 }
 
@@ -4092,7 +4119,6 @@ function renderDashboard() {
           <button type="button" class="swipe-btn delete" onclick="event.stopPropagation();closeAllSwipes();confirmDeleteTransaction(${t.id})" aria-label="Удалить">${icons.delete}</button>
         `
       })).join('');
-  bindSwipes(re);
 
   const ea = Object.keys(em).map(k => ({ name: k, val: em[k] })).sort((a, b) => b.val - a.val);
   const te = mE > 0 ? mE : 1;
@@ -4363,7 +4389,6 @@ function renderAccounts() {
 
   if (state.accounts.length) {
     l.innerHTML = html;
-    bindSwipes(l);
   }
 
   const ff = tc - td;
@@ -4753,7 +4778,6 @@ function renderGoals() {
       `
     });
   }).join('');
-  bindSwipes(el);
 }
 
 function renderDashboardGoals() {
@@ -5041,7 +5065,6 @@ function renderRecurring() {
       `
     });
   }).join('');
-  bindSwipes(list);
 }
 
 function renderDashboardRecurring(curMonth) {
@@ -5076,7 +5099,6 @@ function renderDashboardRecurring(curMonth) {
       `
     });
   }).join('');
-  bindSwipes(list);
 }
 
 function showRecurringModal(recId = null) {
@@ -5280,7 +5302,6 @@ function renderCategories() {
     }).join('');
 
     l.innerHTML = `<div class="cat-swipe-group">${rows}</div>`;
-    bindSwipes(l);
   };
 
   rl('expense', 'exp-categories-list');
@@ -5347,9 +5368,14 @@ function confirmDeleteCategory(type, idx) {
   const cat = state.categories[type][idx];
   if (!cat) return;
   const cnt = state.transactions.filter(t => t.type === type && t.category === cat).length;
+  const tplCnt = (state.templates || []).filter(t => t.type === type && t.category === cat).length;
+  const recCnt = type === 'expense' ? (state.recurring || []).filter(r => r.category === cat).length : 0;
+  const parts = [`операций: ${cnt}`];
+  if (tplCnt > 0) parts.push(`шаблонов: ${tplCnt}`);
+  if (recCnt > 0) parts.push(`подписок: ${recCnt}`);
   showModal({
     title: `Удалить «${cat}»?`,
-    message: `Связанных операций: ${cnt}. При удалении они также будут удалены, а балансы счетов пересчитаны.`,
+    message: `Связано ${parts.join(', ')}. При удалении они также будут удалены, а балансы счетов пересчитаны.`,
     submitText: 'Удалить',
     isDanger: true,
     onSubmit: () => {
@@ -5362,8 +5388,13 @@ function confirmDeleteCategory(type, idx) {
       });
       state.categories[type].splice(idx, 1);
       state.transactions = state.transactions.filter(t => !(t.type === type && t.category === cat));
-      if (state.budgets[cat]) delete state.budgets[cat];
-      if (state.incomeAccountMapping && state.incomeAccountMapping[cat]) delete state.incomeAccountMapping[cat];
+      state.templates = (state.templates || []).filter(t => !(t.type === type && t.category === cat));
+      if (type === 'expense') {
+        if (state.budgets[cat] !== undefined) delete state.budgets[cat];
+        state.recurring = (state.recurring || []).filter(r => r.category !== cat);
+      } else if (type === 'income') {
+        if (state.incomeAccountMapping && state.incomeAccountMapping[cat]) delete state.incomeAccountMapping[cat];
+      }
       DB.save(state);
       showToast('Категория удалена', 'info');
     }
@@ -5400,7 +5431,6 @@ function renderSettingsBudgets() {
       `
     });
   }).join('');
-  bindSwipes(list);
 }
 
 function editBudgetByIndex(idx) {
@@ -5709,7 +5739,6 @@ function renderTemplates() {
       `
     });
   }).join('');
-  bindSwipes(l);
 }
 
 function showTemplateModal(tplId = null) {
@@ -5756,17 +5785,18 @@ function applyTemplate(id) {
   const t = (state.templates || []).find(x => x.id === id);
   if (!t) return;
   showTransactionModal();
-  setTimeout(() => {
-    document.querySelectorAll('#tx-type-seg .segmented-btn').forEach(b => b.classList.toggle('active', b.dataset.type === t.type));
-    updateModalForm();
-    setTimeout(() => {
-      const cs = document.getElementById('tx-category');
-      if (cs && (state.categories[t.type] || []).includes(t.category)) cs.value = t.category;
-      document.getElementById('tx-amount').value = t.amount;
-      document.getElementById('tx-note').value = t.note || '';
-      updateCalcPreview();
-    }, 30);
-  }, 50);
+  document.querySelectorAll('#tx-type-seg .segmented-btn').forEach(b => b.classList.toggle('active', b.dataset.type === t.type));
+  updateModalForm();
+  const cs = document.getElementById('tx-category');
+  if (cs && (state.categories[t.type] || []).includes(t.category)) {
+    cs.value = t.category;
+    if (t.type === 'income') handleCategoryAutoAccount();
+  }
+  const amtEl = document.getElementById('tx-amount');
+  const noteEl = document.getElementById('tx-note');
+  if (amtEl) amtEl.value = t.amount;
+  if (noteEl) noteEl.value = t.note || '';
+  updateCalcPreview();
 }
 
 function deleteTemplate(id) {
@@ -6434,10 +6464,12 @@ function renderHeatmap() {
     const v = dayT[d] || 0;
     const int = mx > 0 ? v / mx : 0;
     let bg = 'var(--surface-2)';
-    if (int > 0 && int <= 0.25) bg = 'rgba(52,199,89,.24)';
-    else if (int <= 0.5) bg = 'rgba(52,199,89,.5)';
-    else if (int <= 0.75) bg = 'rgba(255,149,0,.58)';
-    else if (int > 0) bg = 'rgba(255,59,48,.72)';
+    if (int > 0) {
+      if (int <= 0.25) bg = 'rgba(52,199,89,.24)';
+      else if (int <= 0.5) bg = 'rgba(52,199,89,.5)';
+      else if (int <= 0.75) bg = 'rgba(255,149,0,.58)';
+      else bg = 'rgba(255,59,48,.72)';
+    }
     const shortVal = v >= 1000 ? (v / 1000).toFixed(1) + 'k' : (v > 0 ? Math.round(v) : '');
     h += `<div class="heatmap-cell" style="background:${bg}" title="${d} число: ${fmt(v)} ₽">${d}${shortVal ? `<span class="sensitive-val">${shortVal}</span>` : ''}</div>`;
   }
@@ -7070,10 +7102,14 @@ async function fetchLiveRates(notify = false) {
   }
 }
 
-function rebuildCharts() {
+function destroyCharts() {
   Object.keys(charts).forEach(k => {
     if (charts[k]) { charts[k].destroy(); charts[k] = null; }
   });
+}
+
+function rebuildCharts() {
+  destroyCharts();
   renderActiveTab(true);
 }
 
