@@ -53,8 +53,8 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --tab-height: calc(62px + max(14px, var(--safe-bottom)));
-  --glass-bg: rgba(242, 242, 247, 0.82);
-  --glass-surface: rgba(255, 255, 255, 0.85);
+  --glass-bg: rgba(242, 242, 247, 0.88);
+  --glass-surface: rgba(255, 255, 255, 0.88);
   --hero-bg: #161618;
   --hero-border: rgba(255, 255, 255, 0.06);
   --hero-shadow: 0 8px 24px rgba(0, 0, 0, 0.11), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
@@ -95,8 +95,8 @@
   --shadow: none;
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
   --shadow-xl: 0 24px 64px rgba(0, 0, 0, 0.72);
-  --glass-bg: rgba(0, 0, 0, 0.78);
-  --glass-surface: rgba(28, 28, 30, 0.84);
+  --glass-bg: rgba(0, 0, 0, 0.86);
+  --glass-surface: rgba(28, 28, 30, 0.88);
   --hero-bg: #222225;
   --hero-border: rgba(255, 255, 255, 0.11);
   --hero-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
@@ -300,8 +300,8 @@ body.privacy-mode .sensitive-val {
 .toast-pill {
   background: rgba(28, 28, 30, 0.92);
   color: #FFFFFF;
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(160%) blur(14px);
+  -webkit-backdrop-filter: saturate(160%) blur(14px);
   padding: 11px 18px;
   border-radius: 100px;
   font-size: 14px;
@@ -584,8 +584,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   top: var(--safe-top);
   z-index: 50;
   background: var(--glass-bg);
-  backdrop-filter: saturate(180%) blur(24px);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(160%) blur(14px);
+  -webkit-backdrop-filter: saturate(160%) blur(14px);
   border-bottom: 0.5px solid transparent;
 }
 .page-title {
@@ -1218,9 +1218,9 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   padding: 6px;
   gap: 3px;
   border-radius: 32px;
-  background: rgba(255, 255, 255, 0.84);
-  backdrop-filter: saturate(200%) blur(28px);
-  -webkit-backdrop-filter: saturate(200%) blur(28px);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: saturate(180%) blur(16px);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
   border: 0.5px solid rgba(60, 60, 67, 0.14);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.04), inset 0 0.5px 0 rgba(255, 255, 255, 0.75);
   z-index: 100;
@@ -1229,7 +1229,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   touch-action: manipulation;
 }
 [data-theme="dark"] .tab-bar {
-  background: rgba(28, 28, 30, 0.84);
+  background: rgba(28, 28, 30, 0.88);
   border-color: rgba(255, 255, 255, 0.14);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
 }
@@ -1715,6 +1715,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 140px;
 }
 .history-day-header {
   display: flex;
@@ -2782,29 +2784,42 @@ function recordNetWorthSnapshot(s = state) {
 }
 
 function getSlimStateForStorage(s) {
-  const c = JSON.parse(JSON.stringify(s));
-  delete c.historyRates;
-
   const neededCoins = new Set(['USD', 'EUR', 'RUB', 'USDT']);
-  (c.accounts || []).forEach(a => {
-    if (a.type === 'crypto_wallet') {
-      (a.tokens || []).forEach(t => { if (t.coin) neededCoins.add(t.coin); });
+  const accounts = s.accounts || [];
+  for (let i = 0; i < accounts.length; i++) {
+    const a = accounts[i];
+    if (a.type === 'crypto_wallet' && a.tokens) {
+      for (let j = 0; j < a.tokens.length; j++) {
+        if (a.tokens[j].coin) neededCoins.add(a.tokens[j].coin);
+      }
     }
-  });
-  (c.transactions || []).forEach(t => {
+  }
+  const txs = s.transactions || [];
+  for (let i = 0; i < txs.length; i++) {
+    const t = txs[i];
     if (t.accountDetails?.coin) neededCoins.add(t.accountDetails.coin);
     if (t.transferDetails?.unitFrom) neededCoins.add(t.transferDetails.unitFrom);
     if (t.transferDetails?.unitTo) neededCoins.add(t.transferDetails.unitTo);
-  });
+  }
 
   const slimRates = {};
-  neededCoins.forEach(k => {
-    if (c.rates && typeof c.rates[k] === 'number' && isFinite(c.rates[k])) {
-      slimRates[k] = c.rates[k];
+  const rates = s.rates;
+  if (rates) {
+    neededCoins.forEach(k => {
+      if (typeof rates[k] === 'number' && isFinite(rates[k])) {
+        slimRates[k] = rates[k];
+      }
+    });
+  }
+
+  const out = {};
+  for (const k in s) {
+    if (Object.prototype.hasOwnProperty.call(s, k) && k !== 'historyRates' && k !== 'rates') {
+      out[k] = s[k];
     }
-  });
-  c.rates = slimRates;
-  return c;
+  }
+  out.rates = slimRates;
+  return out;
 }
 
 let state = getDefaultState();
@@ -2821,7 +2836,188 @@ let currentAnalyticsSection = 'overview';
 let activeTab = 'dashboard';
 const dirtyTabs = { dashboard: true, accounts: true, analytics: true, history: true, settings: true };
 
+let txIndexCache = null;
+
+function invalidateTxIndex() {
+  txIndexCache = null;
+}
+
+function getTxIndex() {
+  const txs = state.transactions || [];
+  const rates = state.rates || {};
+  const accounts = state.accounts || [];
+  if (
+    txIndexCache &&
+    txIndexCache.txRef === txs &&
+    txIndexCache.txLen === txs.length &&
+    txIndexCache.ratesRef === rates &&
+    txIndexCache.accountsRef === accounts &&
+    txIndexCache.usd === (rates.USD || 95) &&
+    txIndexCache.eur === (rates.EUR || (rates.USD || 95) * 1.1)
+  ) {
+    return txIndexCache;
+  }
+
+  const usd = rates.USD || 95;
+  const eur = rates.EUR || usd * 1.1;
+  const fiatCurById = new Map();
+  for (let i = 0; i < accounts.length; i++) {
+    const a = accounts[i];
+    if (a.type === 'fiat') fiatCurById.set(a.id, a.currency || 'RUB');
+  }
+
+  const byPrefix = new Map();
+  const dailyNetFlow = new Map();
+  const dailyExpMap = new Map();
+  let minDateStr = '';
+  const recent5 = [];
+
+  const getBucket = key => {
+    let b = byPrefix.get(key);
+    if (!b) {
+      b = {
+        inc: 0,
+        exp: 0,
+        expByCat: new Map(),
+        incByCat: new Map(),
+        expFreqByCat: new Map(),
+        expByCoin: new Map(),
+        incByCoin: new Map(),
+        txs: []
+      };
+      byPrefix.set(key, b);
+    }
+    return b;
+  };
+
+  const addToBucket = (b, t, rub) => {
+    b.txs.push(t);
+    if (t.type === 'income') {
+      b.inc += rub;
+      if (t.category) b.incByCat.set(t.category, (b.incByCat.get(t.category) || 0) + rub);
+      if (t.accountDetails) {
+        if (t.accountDetails.type === 'crypto') {
+          b.incByCoin.set('ALL', (b.incByCoin.get('ALL') || 0) + rub);
+        }
+        if (t.accountDetails.coin) {
+          const c = t.accountDetails.coin;
+          b.incByCoin.set(c, (b.incByCoin.get(c) || 0) + rub);
+        }
+      }
+    } else if (t.type === 'expense') {
+      b.exp += rub;
+      if (t.category) {
+        b.expByCat.set(t.category, (b.expByCat.get(t.category) || 0) + rub);
+        b.expFreqByCat.set(t.category, (b.expFreqByCat.get(t.category) || 0) + 1);
+      }
+      if (t.accountDetails) {
+        if (t.accountDetails.type === 'crypto') {
+          b.expByCoin.set('ALL', (b.expByCoin.get('ALL') || 0) + rub);
+        }
+        if (t.accountDetails.coin) {
+          const c = t.accountDetails.coin;
+          b.expByCoin.set(c, (b.expByCoin.get(c) || 0) + rub);
+        }
+      }
+    }
+  };
+
+  const isNewerTx = (a, b) => {
+    const da = a.date || '';
+    const db = b.date || '';
+    if (da !== db) return da > db;
+    return (a.id || 0) > (b.id || 0);
+  };
+
+  for (let i = 0; i < txs.length; i++) {
+    const t = txs[i];
+
+    // Maintain top-5 most recent transactions without sorting whole array
+    let ins = recent5.length;
+    while (ins > 0 && isNewerTx(t, recent5[ins - 1])) ins--;
+    if (ins < 5) {
+      recent5.splice(ins, 0, t);
+      if (recent5.length > 5) recent5.pop();
+    }
+
+    const d = t.date;
+    if (!d) continue;
+    if (!minDateStr || d < minDateStr) minDateStr = d;
+
+    let rub;
+    if (typeof t.rubAmount === 'number' && isFinite(t.rubAmount)) {
+      rub = t.rubAmount;
+    } else if (t.accountDetails) {
+      if (t.accountDetails.type === 'crypto') {
+        const coinRate = t.accountDetails.coin === 'USDT' ? 1 : (rates[t.accountDetails.coin] || 0);
+        rub = t.accountDetails.amount * coinRate * usd;
+      } else {
+        const cur = fiatCurById.get(t.accountDetails.accId) || t.accountDetails.coin || 'RUB';
+        const rate = cur === 'USD' ? usd : cur === 'EUR' ? eur : 1;
+        rub = t.accountDetails.amount * rate;
+      }
+    } else {
+      rub = t.amount || 0;
+    }
+
+    addToBucket(getBucket(d), t, rub);
+    if (d.length >= 7) {
+      const m = d.slice(0, 7);
+      if (m !== d) addToBucket(getBucket(m), t, rub);
+    }
+
+    if (t.type === 'income') {
+      dailyNetFlow.set(d, (dailyNetFlow.get(d) || 0) + rub);
+    } else if (t.type === 'expense') {
+      dailyNetFlow.set(d, (dailyNetFlow.get(d) || 0) - rub);
+      dailyExpMap.set(d, (dailyExpMap.get(d) || 0) + rub);
+    }
+  }
+
+  const flowDates = [...dailyNetFlow.keys()].sort();
+  const flowSuffix = new Float64Array(flowDates.length + 1);
+  for (let i = flowDates.length - 1; i >= 0; i--) {
+    flowSuffix[i] = flowSuffix[i + 1] + dailyNetFlow.get(flowDates[i]);
+  }
+
+  const expDates = [...dailyExpMap.keys()].sort();
+  const expValues = new Float64Array(expDates.length);
+  for (let i = 0; i < expDates.length; i++) {
+    expValues[i] = dailyExpMap.get(expDates[i]);
+  }
+
+  txIndexCache = {
+    txRef: txs,
+    txLen: txs.length,
+    ratesRef: rates,
+    accountsRef: accounts,
+    usd,
+    eur,
+    byPrefix,
+    flowDates,
+    flowSuffix,
+    expDates,
+    expValues,
+    minDateStr,
+    recent5,
+    periodTxCache: new Map()
+  };
+  return txIndexCache;
+}
+
+function getNetFlowAfter(idx, cutoffDate) {
+  const dates = idx.flowDates;
+  let lo = 0, hi = dates.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (dates[mid] <= cutoffDate) lo = mid + 1;
+    else hi = mid;
+  }
+  return idx.flowSuffix[lo] || 0;
+}
+
 function markAllTabsDirty() {
+  invalidateTxIndex();
   dirtyTabs.dashboard = true;
   dirtyTabs.accounts = true;
   dirtyTabs.analytics = true;
@@ -3006,6 +3202,7 @@ const DB = {
     if (db && currentUser) db.ref(`users/${currentUser.uid}/financeState`).off();
   },
   async save(s) {
+    invalidateTxIndex();
     recordNetWorthSnapshot(s);
     const slim = getSlimStateForStorage(s);
     lastSyncedSnapshot = canonicalSyncKey(slim);
@@ -3782,9 +3979,25 @@ function showModal({ title, message, body, submitText, cancelText, isDanger, onS
   sb.style.display = onSubmit ? 'flex' : 'none';
   sb.className = 'btn ' + (isDanger ? 'btn-danger' : 'btn-primary');
   document.getElementById('modal-cancel').innerText = cancelText || 'Отмена';
+  sb.disabled = false;
   sb.onclick = () => {
-    if (onSubmit) {
-      if (onSubmit() === false) return;
+    if (sb.disabled) return;
+    if (!onSubmit) { hideModal(); return; }
+    const res = onSubmit();
+    if (res === false) return;
+    if (res && typeof res.then === 'function') {
+      sb.disabled = true;
+      const origText = sb.innerText;
+      sb.innerText = 'Проверка...';
+      res.then(v => {
+        sb.disabled = false;
+        sb.innerText = origText;
+        if (v !== false) hideModal();
+      }).catch(() => {
+        sb.disabled = false;
+        sb.innerText = origText;
+      });
+      return;
     }
     hideModal();
   };
@@ -4442,6 +4655,7 @@ function switchTab(tab, btn) {
 
   if (prevTab === 'history' && tab !== 'history' && historyVisibleCount > HISTORY_PAGE_SIZE) {
     historyVisibleCount = HISTORY_PAGE_SIZE;
+    historyRenderedCount = 0;
     dirtyTabs.history = true;
     const hList = document.getElementById('full-history-list');
     if (hList) hList.innerHTML = '';
@@ -4500,26 +4714,21 @@ function renderQuickTemplatesStrip() {
 
 function renderDashboard() {
   updateCurrencyPills();
+  const idx = getTxIndex();
   const now = new Date();
   const mp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const td = getLocalDate();
-  const mTx = state.transactions.filter(t => t.date && t.date.startsWith(mp));
-  const tTx = state.transactions.filter(t => t.date === td);
+  const mBucket = idx.byPrefix.get(mp);
+  const tBucket = idx.byPrefix.get(td);
 
-  let mI = 0, mE = 0, tI = 0, tE = 0;
+  const mI = mBucket ? mBucket.inc : 0;
+  const mE = mBucket ? mBucket.exp : 0;
+  const tI = tBucket ? tBucket.inc : 0;
+  const tE = tBucket ? tBucket.exp : 0;
   const em = {};
-  mTx.forEach(t => {
-    if (t.type === 'transfer') return;
-    const r = getTxRub(t);
-    if (t.type === 'income') mI += r;
-    else { mE += r; em[t.category] = (em[t.category] || 0) + r; }
-  });
-  tTx.forEach(t => {
-    if (t.type === 'transfer') return;
-    const r = getTxRub(t);
-    if (t.type === 'income') tI += r;
-    else tE += r;
-  });
+  if (mBucket) {
+    mBucket.expByCat.forEach((val, cat) => { em[cat] = val; });
+  }
 
   const net = mI - mE;
   document.getElementById('hero-net').textContent = fmtDisplay(net, { signed: true });
@@ -4534,7 +4743,7 @@ function renderDashboard() {
   const y = new Date();
   y.setDate(y.getDate() - 1);
   const yD = getLocalDate(y);
-  const yE = state.transactions.filter(t => t.date === yD && t.type === 'expense').reduce((s, t) => s + getTxRub(t), 0);
+  const yE = idx.byPrefix.get(yD)?.exp || 0;
   const ch = document.getElementById('today-compare-chip');
   if (yE > 0 && tE > 0) {
     const df = ((tE - yE) / yE) * 100;
@@ -4574,12 +4783,7 @@ function renderDashboard() {
   }
 
   const accNameMap = buildAccountNameMap();
-  const rc = [...state.transactions].sort((a, b) => {
-    const da = a.date || '';
-    const db = b.date || '';
-    if (db !== da) return db > da ? 1 : -1;
-    return (b.id || 0) - (a.id || 0);
-  }).slice(0, 5);
+  const rc = idx.recent5;
   const re = document.getElementById('recent-transactions-list');
   re.innerHTML = rc.length === 0
     ? `<div class="empty-state"><div class="empty-state-icon">${icons.empty}</div><div class="empty-state-title">Пока нет операций</div><div class="empty-state-text">Нажмите +, чтобы записать первую</div></div>`
@@ -4640,15 +4844,14 @@ function renderDashboard() {
     });
   }
 
-  const da = {};
   const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  for (let i = 1; i <= dim; i++) da[i] = 0;
-  mTx.filter(t => t.type === 'expense').forEach(t => {
-    const day = parseInt(t.date.split('-')[2], 10);
-    if (da[day] !== undefined) da[day] += getTxRub(t);
-  });
-  const dl = Object.keys(da);
-  const dd = dl.map(k => da[k]);
+  const dl = [];
+  const dd = [];
+  for (let i = 1; i <= dim; i++) {
+    dl.push(String(i));
+    const ds = `${mp}-${String(i).padStart(2, '0')}`;
+    dd.push(idx.byPrefix.get(ds)?.exp || 0);
+  }
   const cs = getComputedStyle(document.documentElement);
   const blueCol = cs.getPropertyValue('--blue').trim();
   const barMuted = cs.getPropertyValue('--surface-3').trim();
@@ -5065,17 +5268,20 @@ function addTokenToWallet(wid) {
       <div class="input-group"><label class="input-label">Ср. цена покупки $ (необязательно)</label><input type="text" inputmode="decimal" class="input font-mono" id="t-avg" placeholder="0"></div>
     `,
     submitText: 'Добавить',
-    onSubmit: () => {
+    onSubmit: async () => {
       const c = document.getElementById('t-coin').value.trim().toUpperCase();
       const b = parseNum(document.getElementById('t-bal').value);
       const av = parseNum(document.getElementById('t-avg').value);
       if (!c || isNaN(b)) { showToast('Заполните тикер и количество', 'warning'); return false; }
-      const r = state.rates[c];
+      let r = state.rates[c];
+      if (!r && c !== 'USDT') {
+        r = await fetchSingleCoinRate(c);
+      }
       if (!r && c !== 'USDT') { showToast(`Курс для ${c} не найден на Binance`, 'error'); return false; }
       w.tokens = w.tokens || [];
       w.tokens.push({ id: Date.now(), coin: c, balance: b, avgBuyPrice: isNaN(av) ? null : av });
       DB.save(state);
-      fetchLiveRates();
+      if (c !== 'USDT') fetchCryptoHistory();
       showToast(`Токен ${c} добавлен`);
     }
   });
@@ -5999,6 +6205,7 @@ function removeBudgetByIndex(idx) {
 /* ============ HISTORY (PAGINATED + FAST SORT) ============ */
 const HISTORY_PAGE_SIZE = 50;
 let historyVisibleCount = HISTORY_PAGE_SIZE;
+let historyRenderedCount = 0;
 let historyFilteredCache = [];
 let historyAccMapCache = null;
 let historySearchTimer = null;
@@ -6096,6 +6303,7 @@ function renderHistory(resetLimit = true) {
   const el = document.getElementById('full-history-list');
   if (!list.length) {
     historyFilteredCache = [];
+    historyRenderedCount = 0;
     if (sumEl) sumEl.innerHTML = '';
     el.innerHTML = `<div class="card card-elevated"><div class="empty-state"><div class="empty-state-icon">${icons.empty}</div><div class="empty-state-title">Ничего не найдено</div><div class="empty-state-text">Попробуйте изменить фильтры или запрос</div></div></div>`;
     return;
@@ -6120,14 +6328,16 @@ function renderHistory(resetLimit = true) {
 
   historyFilteredCache = list;
   historyAccMapCache = buildAccountNameMap();
-  renderHistoryPage();
+  historyRenderedCount = 0;
+  renderHistoryPage(false);
 }
 
-function renderHistoryPage() {
+function renderHistoryPage(append = false) {
   const el = document.getElementById('full-history-list');
   const list = historyFilteredCache;
   if (!el || !list.length) return;
 
+  const startIdx = append ? historyRenderedCount : 0;
   let sliceEnd = Math.min(list.length, historyVisibleCount);
   if (sliceEnd > 0 && sliceEnd < list.length) {
     const boundaryDate = list[sliceEnd - 1].date;
@@ -6136,9 +6346,10 @@ function renderHistoryPage() {
     }
   }
   historyVisibleCount = sliceEnd;
+  if (append && startIdx >= sliceEnd) return;
 
   const groups = new Map();
-  for (let i = 0; i < sliceEnd; i++) {
+  for (let i = startIdx; i < sliceEnd; i++) {
     const t = list[i];
     const r = getTxRub(t);
     let g = groups.get(t.date);
@@ -6181,15 +6392,22 @@ function renderHistoryPage() {
   const remaining = list.length - sliceEnd;
   if (remaining > 0) {
     const nextBatch = Math.min(HISTORY_PAGE_SIZE, remaining);
-    html += `<button type="button" class="btn btn-secondary mb-3" onclick="loadMoreHistory()">Показать ещё ${nextBatch} (осталось ${remaining})</button>`;
+    html += `<button type="button" id="history-load-more-btn" class="btn btn-secondary mb-3" onclick="loadMoreHistory()">Показать ещё ${nextBatch} (осталось ${remaining})</button>`;
   }
 
-  el.innerHTML = html;
+  if (append) {
+    const oldBtn = document.getElementById('history-load-more-btn');
+    if (oldBtn) oldBtn.remove();
+    el.insertAdjacentHTML('beforeend', html);
+  } else {
+    el.innerHTML = html;
+  }
+  historyRenderedCount = sliceEnd;
 }
 
 function loadMoreHistory() {
   historyVisibleCount += HISTORY_PAGE_SIZE;
-  renderHistoryPage();
+  renderHistoryPage(true);
 }
 
 function confirmDeleteTransaction(id) {
@@ -6511,11 +6729,20 @@ function renderAnalyticsSection(sec) {
 }
 
 function getPeriodTx() {
+  const idx = getTxIndex();
+  const cacheKey = `${analyticsPeriod}|${analyticsCustomStart || ''}|${analyticsCustomEnd || ''}|${getLocalDate()}`;
+  const cached = idx.periodTxCache.get(cacheKey);
+  if (cached) return cached;
   const tl = getTimeline(analyticsPeriod);
-  const prefs = new Set(tl.prefixes);
-  return state.transactions.filter(t =>
-    t.date && (prefs.has(t.date) || prefs.has(t.date.slice(0, 7)) || tl.prefixes.some(p => t.date.startsWith(p)))
-  );
+  const out = [];
+  for (let i = 0; i < tl.prefixes.length; i++) {
+    const b = idx.byPrefix.get(tl.prefixes[i]);
+    if (b && b.txs.length) {
+      for (let j = 0; j < b.txs.length; j++) out.push(b.txs[j]);
+    }
+  }
+  idx.periodTxCache.set(cacheKey, out);
+  return out;
 }
 
 function getPeriodDaysInfo() {
@@ -6589,9 +6816,12 @@ function renderSmartInsights() {
   });
 
   if (analyticsPeriod === 'current_month') {
-    const prevToDayExp = state.transactions
-      .filter(t => t.type === 'expense' && t.date && t.date.startsWith(prevMonth) && parseInt(t.date.split('-')[2], 10) <= curDay)
-      .reduce((s, t) => s + getTxRub(t), 0);
+    const idx = getTxIndex();
+    let prevToDayExp = 0;
+    for (let day = 1; day <= curDay; day++) {
+      const ds = `${prevMonth}-${String(day).padStart(2, '0')}`;
+      prevToDayExp += idx.byPrefix.get(ds)?.exp || 0;
+    }
 
     if (prevToDayExp > 0 && pExp > 0) {
       const diffPct = Math.round(((pExp - prevToDayExp) / prevToDayExp) * 100);
@@ -6716,12 +6946,10 @@ function renderPulseHero() {
   const elapsed = Math.max(1, now.getDate());
   const remDays = Math.max(1, daysInMonth - elapsed + 1);
 
-  let mInc = 0, mExp = 0;
-  state.transactions.filter(t => t.date && t.date.startsWith(mp)).forEach(t => {
-    const r = getTxRub(t);
-    if (t.type === 'income') mInc += r;
-    if (t.type === 'expense') mExp += r;
-  });
+  const idx = getTxIndex();
+  const mBucket = idx.byPrefix.get(mp);
+  const mInc = mBucket ? mBucket.inc : 0;
+  const mExp = mBucket ? mBucket.exp : 0;
 
   const totalBudget = Object.values(state.budgets).reduce((a, b) => a + b, 0);
   const targetPool = totalBudget > 0 ? totalBudget : mInc;
@@ -6730,7 +6958,11 @@ function renderPulseHero() {
   const avgBurn = mExp / elapsed;
 
   const d90 = new Date(now.getTime() - 90 * 864e5);
-  const exp90 = state.transactions.filter(t => t.type === 'expense' && parseLocalDate(t.date) >= d90).reduce((s, t) => s + getTxRub(t), 0);
+  let exp90 = 0;
+  for (let i = idx.expDates.length - 1; i >= 0; i--) {
+    if (parseLocalDate(idx.expDates[i]) >= d90) exp90 += idx.expValues[i];
+    else break;
+  }
   const monthlyBurn = exp90 > 0 ? (exp90 / 3) : (mExp > 0 ? (mExp / elapsed) * 30 : 0);
   const cap = getNetCapital();
   const runwayMonths = monthlyBurn > 0 ? (cap.net / monthlyBurn) : 0;
@@ -6933,14 +7165,14 @@ function renderTicketSizeBreakdown() {
 
 function renderCumulativeChart() {
   if (charts.cumulative) charts.cumulative.destroy();
+  const idx = getTxIndex();
   const tl = getTimeline(analyticsPeriod);
   let cum = 0;
   const nowStr = getLocalDate();
   let labels = [...tl.labels];
   const cumData = tl.prefixes.map(p => {
     if (analyticsPeriod === 'current_month' && p > nowStr) return null;
-    const dayExp = state.transactions.filter(t => t.type === 'expense' && t.date && t.date.startsWith(p)).reduce((s, t) => s + getTxRub(t), 0);
-    cum += dayExp;
+    cum += idx.byPrefix.get(p)?.exp || 0;
     return cum;
   });
 
@@ -6961,7 +7193,7 @@ function renderCumulativeChart() {
         prevCumData.push(null);
       } else {
         const ds = `${pp}-${String(i).padStart(2, '0')}`;
-        pc += state.transactions.filter(t => t.type === 'expense' && t.date === ds).reduce((s, t) => s + getTxRub(t), 0);
+        pc += idx.byPrefix.get(ds)?.exp || 0;
         prevCumData.push(pc);
       }
     }
@@ -7072,14 +7304,18 @@ function renderHeatmap() {
   if (selectedHeatmapDate && !selectedHeatmapDate.startsWith(prefix)) {
     selectedHeatmapDate = null;
   }
+  const idx = getTxIndex();
   const dim = new Date(tY, tM + 1, 0).getDate();
   const dayT = {};
   let mx = 0;
-  state.transactions.filter(t => t.type === 'expense' && t.date && t.date.startsWith(prefix)).forEach(t => {
-    const d = parseInt(t.date.split('-')[2], 10);
-    dayT[d] = (dayT[d] || 0) + getTxRub(t);
-    if (dayT[d] > mx) mx = dayT[d];
-  });
+  for (let d = 1; d <= dim; d++) {
+    const ds = `${prefix}-${String(d).padStart(2, '0')}`;
+    const v = idx.byPrefix.get(ds)?.exp || 0;
+    if (v > 0) {
+      dayT[d] = v;
+      if (v > mx) mx = v;
+    }
+  }
   const fd = new Date(tY, tM, 1).getDay();
   const af = fd === 0 ? 6 : fd - 1;
   let h = '<div class="heatmap-grid">';
@@ -7188,49 +7424,33 @@ function renderBalanceSection() {
 }
 
 function getNetWorthSeries(tl) {
+  const idx = getTxIndex();
   const todayStr = getLocalDate();
+  const curPrefix = todayStr.slice(0, 7);
   const currentNet = Math.round(getNetCapital().net);
   const snaps = state.netWorthHistory || {};
   const snapDates = Object.keys(snaps).sort();
-
-  const netFlowAfter = cutoffDate => {
-    let flow = 0;
-    state.transactions.forEach(t => {
-      if (!t.date || t.type === 'transfer') return;
-      if (t.date > cutoffDate) {
-        const r = getTxRub(t);
-        if (t.type === 'income') flow += r;
-        else if (t.type === 'expense') flow -= r;
-      }
-    });
-    return flow;
-  };
+  const lastSnapByMonth = new Map();
+  for (let i = 0; i < snapDates.length; i++) {
+    const sd = snapDates[i];
+    if (sd.length >= 7) lastSnapByMonth.set(sd.slice(0, 7), snaps[sd]);
+  }
 
   return tl.prefixes.map(p => {
     let endDateStr;
     if (p.length === 10) {
       if (p > todayStr) return null;
+      if (typeof snaps[p] === 'number') return snaps[p];
       endDateStr = p;
     } else {
+      if (p > curPrefix) return null;
+      if (lastSnapByMonth.has(p)) return lastSnapByMonth.get(p);
       const [yy, mm] = p.split('-').map(Number);
       const lastDay = new Date(yy, mm, 0).getDate();
       const monthEnd = `${p}-${String(lastDay).padStart(2, '0')}`;
-      const curPrefix = todayStr.slice(0, 7);
-      if (p > curPrefix) return null;
       endDateStr = p === curPrefix ? todayStr : monthEnd;
     }
-
-    if (p.length === 10 && typeof snaps[p] === 'number') {
-      return snaps[p];
-    }
-    if (p.length === 7) {
-      const monthSnaps = snapDates.filter(d => d.startsWith(p));
-      if (monthSnaps.length) {
-        return snaps[monthSnaps[monthSnaps.length - 1]];
-      }
-    }
-
-    return Math.round(currentNet - netFlowAfter(endDateStr));
+    return Math.round(currentNet - getNetFlowAfter(idx, endDateStr));
   });
 }
 
@@ -7301,15 +7521,18 @@ function renderNetWorthChart() {
 
 function renderCashflowSummary() {
   const el = document.getElementById('cashflow-summary-grid');
+  const idx = getTxIndex();
   const tl = getTimeline(analyticsPeriod);
   let opInc = 0, opExp = 0, cryptoDelta = 0;
-  tl.prefixes.forEach(p => {
-    state.transactions.filter(t => t.date && t.date.startsWith(p)).forEach(t => {
-      if (t.type === 'income') opInc += getTxRub(t);
-      if (t.type === 'expense') opExp += getTxRub(t);
-    });
+  for (let i = 0; i < tl.prefixes.length; i++) {
+    const p = tl.prefixes[i];
+    const b = idx.byPrefix.get(p);
+    if (b) {
+      opInc += b.inc;
+      opExp += b.exp;
+    }
     cryptoDelta += getCryptoDeltaForPrefix(p, 'ALL');
-  });
+  }
   const opNet = opInc - opExp;
   el.innerHTML = `
     <div class="stat-card">
@@ -7489,14 +7712,14 @@ function renderComparison() {
   const curPrefix = `${cm.getFullYear()}-${String(cm.getMonth() + 1).padStart(2, '0')}`;
   const prevPrefix = `${pm.getFullYear()}-${String(pm.getMonth() + 1).padStart(2, '0')}`;
 
+  const idx = getTxIndex();
+  const curBucket = idx.byPrefix.get(curPrefix);
+  const prevBucket = idx.byPrefix.get(prevPrefix);
   const curMap = {}, prevMap = {};
-  let curTotal = 0, prevTotal = 0;
-  state.transactions.filter(t => t.type === 'expense' && t.date && t.date.startsWith(curPrefix)).forEach(t => {
-    const r = getTxRub(t); curMap[t.category] = (curMap[t.category] || 0) + r; curTotal += r;
-  });
-  state.transactions.filter(t => t.type === 'expense' && t.date && t.date.startsWith(prevPrefix)).forEach(t => {
-    const r = getTxRub(t); prevMap[t.category] = (prevMap[t.category] || 0) + r; prevTotal += r;
-  });
+  let curTotal = curBucket ? curBucket.exp : 0;
+  let prevTotal = prevBucket ? prevBucket.exp : 0;
+  if (curBucket) curBucket.expByCat.forEach((v, k) => { curMap[k] = v; });
+  if (prevBucket) prevBucket.expByCat.forEach((v, k) => { prevMap[k] = v; });
 
   if (chip) {
     const totalDiff = curTotal - prevTotal;
@@ -7578,9 +7801,9 @@ function getTimeline(period = 'current_month') {
     }
   } else if (period === 'all') {
     let sy = date.getFullYear(), sm = date.getMonth();
-    if (state.transactions.length > 0) {
-      const s = [...state.transactions].sort((a, b) => parseLocalDate(a.date) - parseLocalDate(b.date));
-      const f = parseLocalDate(s[0].date);
+    const minD = getTxIndex().minDateStr;
+    if (minD) {
+      const f = parseLocalDate(minD);
       sy = f.getFullYear();
       sm = f.getMonth();
     }
@@ -7605,91 +7828,142 @@ function getTimeline(period = 'current_month') {
 }
 
 function generateHistoryData(type, sel, period) {
+  const idx = getTxIndex();
   const tl = getTimeline(period);
+  const isCoin = sel.startsWith('coin_');
+  const key = isCoin ? sel.slice(5) : sel.slice(4);
   return tl.prefixes.map(p => {
-    let sum = state.transactions.filter(t => {
-      if (t.type !== type || !t.date || !t.date.startsWith(p)) return false;
-      if (sel.startsWith('coin_')) {
-        const c = sel.replace('coin_', '');
-        return c === 'ALL' ? t.accountDetails?.type === 'crypto' : t.accountDetails?.coin === c;
+    const b = idx.byPrefix.get(p);
+    let sum = 0;
+    if (b) {
+      if (isCoin) {
+        sum = (type === 'income' ? b.incByCoin.get(key) : b.expByCoin.get(key)) || 0;
+      } else {
+        sum = (type === 'income' ? b.incByCat.get(key) : b.expByCat.get(key)) || 0;
       }
-      return t.category === sel.replace('cat_', '');
-    }).reduce((a, t) => a + getTxRub(t), 0);
-    if (type === 'income' && sel.startsWith('coin_')) sum += getCryptoDeltaForPrefix(p, sel.replace('coin_', ''));
+    }
+    if (type === 'income' && isCoin) sum += getCryptoDeltaForPrefix(p, key);
     return sum;
   });
 }
 
 function generateTrendData(type, period) {
+  const idx = getTxIndex();
   const tl = getTimeline(period);
-  return tl.prefixes.map(p => state.transactions.filter(t => t.type === type && t.date && t.date.startsWith(p)).reduce((a, t) => a + getTxRub(t), 0));
+  return tl.prefixes.map(p => {
+    const b = idx.byPrefix.get(p);
+    return b ? (type === 'income' ? b.inc : b.exp) : 0;
+  });
 }
 
 function generateNetData(period) {
+  const idx = getTxIndex();
   const tl = getTimeline(period);
   return tl.prefixes.map(p => {
-    const inc = state.transactions.filter(t => t.type === 'income' && t.date && t.date.startsWith(p)).reduce((s, t) => s + getTxRub(t), 0);
-    const exp = state.transactions.filter(t => t.type === 'expense' && t.date && t.date.startsWith(p)).reduce((s, t) => s + getTxRub(t), 0);
-    return inc - exp;
+    const b = idx.byPrefix.get(p);
+    return b ? (b.inc - b.exp) : 0;
   });
 }
 
 function generatePercentData(period) {
+  const idx = getTxIndex();
   const tl = getTimeline(period);
   return tl.prefixes.map(p => {
-    const inc = state.transactions.filter(t => t.type === 'income' && t.date && t.date.startsWith(p)).reduce((s, t) => s + getTxRub(t), 0);
-    const exp = state.transactions.filter(t => t.type === 'expense' && t.date && t.date.startsWith(p)).reduce((s, t) => s + getTxRub(t), 0);
-    return inc <= 0 ? 0 : Math.round((exp / inc) * 100);
+    const b = idx.byPrefix.get(p);
+    if (!b || b.inc <= 0) return 0;
+    return Math.round((b.exp / b.inc) * 100);
   });
 }
 
 function generateFreqData(cat, period) {
+  const idx = getTxIndex();
   const tl = getTimeline(period);
   const tc = cat.replace('cat_', '');
-  return tl.prefixes.map(p => state.transactions.filter(t => t.type === 'expense' && t.category === tc && t.date && t.date.startsWith(p)).length);
+  return tl.prefixes.map(p => idx.byPrefix.get(p)?.expFreqByCat.get(tc) || 0);
+}
+
+const historyCoinIndexCache = new WeakMap();
+
+function getHistoryCoinIndex(r) {
+  let cached = historyCoinIndexCache.get(r);
+  if (cached) return cached;
+  const dates = Object.keys(r).sort();
+  const indexByDate = new Map();
+  const monthBounds = new Map();
+  for (let i = 0; i < dates.length; i++) {
+    const d = dates[i];
+    indexByDate.set(d, i);
+    if (d.length >= 7) {
+      const m = d.slice(0, 7);
+      const mb = monthBounds.get(m);
+      if (!mb) monthBounds.set(m, { first: i, last: i });
+      else mb.last = i;
+    }
+  }
+  cached = { dates, indexByDate, monthBounds };
+  historyCoinIndexCache.set(r, cached);
+  return cached;
 }
 
 function getCryptoDeltaForPrefix(p, cf = 'ALL') {
   let d = 0;
   const usd = state.rates.USD || 95;
-  state.accounts.filter(a => a.type === 'crypto_wallet').forEach(a => {
-    (a.tokens || []).forEach(t => {
-      if ((cf === 'ALL' || t.coin === cf) && t.coin !== 'USDT' && state.historyRates && state.historyRates[t.coin]) {
+  const hr = state.historyRates;
+  if (!hr) return 0;
+  for (let i = 0; i < state.accounts.length; i++) {
+    const a = state.accounts[i];
+    if (a.type !== 'crypto_wallet' || !a.tokens) continue;
+    for (let j = 0; j < a.tokens.length; j++) {
+      const t = a.tokens[j];
+      if ((cf === 'ALL' || t.coin === cf) && t.coin !== 'USDT' && hr[t.coin]) {
         const e = getHistoricalPrice(t.coin, p, 'end');
         const s = getHistoricalPrice(t.coin, p, 'start');
         if (e !== null && s !== null) d += (e - s) * t.balance * usd;
       }
-    });
-  });
+    }
+  }
   return d;
 }
 
 function getHistoricalPrice(coin, prefix, point) {
   const r = state.historyRates[coin];
   if (!r) return null;
-  const dates = Object.keys(r).sort();
-  if (!dates.length) return null;
+  const { dates, indexByDate, monthBounds } = getHistoryCoinIndex(r);
+  const len = dates.length;
+  if (!len) return null;
+
   if (prefix.length === 10) {
-    const i = dates.indexOf(prefix);
-    if (i === -1) {
-      let cl = dates[0];
-      for (let d of dates) { if (d <= prefix) cl = d; else break; }
-      if (point === 'end') return r[cl];
-      const s = dates.indexOf(cl) - 1;
-      return s >= 0 ? r[dates[s]] : r[cl];
+    const i = indexByDate.get(prefix);
+    if (i === undefined) {
+      // Last date <= prefix (or dates[0] if all > prefix)
+      let lo = 0, hi = len;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (dates[mid] <= prefix) lo = mid + 1;
+        else hi = mid;
+      }
+      const clIdx = lo > 0 ? lo - 1 : 0;
+      if (point === 'end') return r[dates[clIdx]];
+      const s = clIdx - 1;
+      return s >= 0 ? r[dates[s]] : r[dates[clIdx]];
     }
     if (point === 'end') return r[prefix];
     return i > 0 ? r[dates[i - 1]] : r[prefix];
   } else if (prefix.length === 7) {
-    const md = dates.filter(d => d.startsWith(prefix));
-    if (!md.length) {
-      let cl = dates[0];
-      for (let d of dates) { if (d < prefix) cl = d; else break; }
-      return r[cl];
+    const mb = monthBounds.get(prefix);
+    if (!mb) {
+      // Last date < prefix (or dates[0] if all >= prefix)
+      let lo = 0, hi = len;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (dates[mid] < prefix) lo = mid + 1;
+        else hi = mid;
+      }
+      const clIdx = lo > 0 ? lo - 1 : 0;
+      return r[dates[clIdx]];
     }
-    if (point === 'end') return r[md[md.length - 1]];
-    const f = dates.indexOf(md[0]);
-    return f > 0 ? r[dates[f - 1]] : r[md[0]];
+    if (point === 'end') return r[dates[mb.last]];
+    return mb.first > 0 ? r[dates[mb.first - 1]] : r[dates[mb.first]];
   }
   return null;
 }
@@ -7724,45 +7998,112 @@ async function fetchCryptoHistory() {
   }
 }
 
+function collectTrackedCryptoCoins() {
+  const skip = new Set(['USD', 'EUR', 'RUB', 'USDT']);
+  const coins = new Set();
+  const accounts = state.accounts || [];
+  for (let i = 0; i < accounts.length; i++) {
+    const a = accounts[i];
+    if (a.type === 'crypto_wallet' && a.tokens) {
+      for (let j = 0; j < a.tokens.length; j++) {
+        const c = (a.tokens[j].coin || '').toUpperCase();
+        if (c && !skip.has(c) && /^[A-Z0-9]{1,15}$/.test(c)) coins.add(c);
+      }
+    }
+  }
+  const txs = state.transactions || [];
+  for (let i = 0; i < txs.length; i++) {
+    const t = txs[i];
+    const candidates = [t.accountDetails?.coin, t.transferDetails?.unitFrom, t.transferDetails?.unitTo];
+    for (let j = 0; j < candidates.length; j++) {
+      const c = (candidates[j] || '').toUpperCase();
+      if (c && !skip.has(c) && /^[A-Z0-9]{1,15}$/.test(c)) coins.add(c);
+    }
+  }
+  return [...coins];
+}
+
+async function fetchSingleCoinRate(coin) {
+  const c = (coin || '').trim().toUpperCase();
+  if (!c) return null;
+  if (c === 'USDT') return 1;
+  if (!/^[A-Z0-9]{1,15}$/.test(c)) return null;
+  try {
+    const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(c)}USDT`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const price = parseFloat(data?.price);
+    if (!isFinite(price) || price <= 0) return null;
+    liveRatesCache[c] = price;
+    state.rates[c] = price;
+    invalidateTxIndex();
+    return price;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function fetchBinanceRatesForCoins(coins) {
+  const fresh = {};
+  if (!coins.length) return fresh;
+  const symbols = coins.map(c => `${c}USDT`);
+  try {
+    const url = `https://api.binance.com/api/v3/ticker/price?symbols=${encodeURIComponent(JSON.stringify(symbols))}`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        for (let i = 0; i < data.length; i++) {
+          const item = data[i];
+          if (item.symbol && item.symbol.endsWith('USDT')) {
+            const sym = item.symbol.slice(0, -4);
+            const p = parseFloat(item.price);
+            if (isFinite(p) && p > 0) fresh[sym] = p;
+          }
+        }
+        return fresh;
+      }
+    }
+  } catch (e) {}
+
+  // Fallback per-coin if one delisted/invalid ticker rejected the batch
+  const settled = await Promise.allSettled(coins.map(async c => {
+    const p = await fetchSingleCoinRate(c);
+    if (p !== null) fresh[c] = p;
+  }));
+  void settled;
+  return fresh;
+}
+
 async function fetchLiveRates(notify = false) {
   const st = document.getElementById('accounts-status');
   if (st) st.innerHTML = '<span class="live-status loading"><span class="status-dot"></span>Обновление курсов...</span>';
   try {
-    const [f, c] = await Promise.all([
+    const trackedCoins = collectTrackedCryptoCoins();
+    const [fRes, cryptoRates] = await Promise.all([
       fetch('https://open.er-api.com/v6/latest/USD'),
-      fetch('https://api.binance.com/api/v3/ticker/price')
+      trackedCoins.length ? fetchBinanceRatesForCoins(trackedCoins) : Promise.resolve({})
     ]);
-    if (!f.ok || !c.ok) throw new Error('Network error');
-    const fd = await f.json();
-    const cd = await c.json();
+    if (!fRes.ok) throw new Error('Network error');
+    const fd = await fRes.json();
 
-    const freshRates = {};
-    const protectedFiat = new Set(['USD', 'EUR', 'RUB', 'USDT']);
-    if (Array.isArray(cd)) {
-      cd.forEach(i => {
-        if (i.symbol && i.symbol.endsWith('USDT')) {
-          const sym = i.symbol.replace('USDT', '');
-          if (!protectedFiat.has(sym)) {
-            freshRates[sym] = parseFloat(i.price);
-          }
-        }
-      });
-    }
+    const freshRates = { ...cryptoRates };
     const usdRate = fd?.rates?.RUB || state.rates.USD || 95;
     freshRates.USD = usdRate;
     freshRates.EUR = fd?.rates?.EUR ? (usdRate / fd.rates.EUR) : usdRate * 1.1;
     freshRates.RUB = 1;
     freshRates.USDT = 1;
 
-    liveRatesCache = freshRates;
+    liveRatesCache = { ...liveRatesCache, ...freshRates };
     state.rates = { ...state.rates, ...liveRatesCache };
+    invalidateTxIndex();
     recordNetWorthSnapshot(state);
 
     try { localStorage.setItem('financeState_v3', JSON.stringify(getSlimStateForStorage(state))); } catch (e) {}
 
     if (st) st.innerHTML = `<span class="live-status"><span class="status-dot"></span>1$ = ${state.rates.USD.toFixed(1)} ₽ • 1€ = ${state.rates.EUR.toFixed(1)} ₽</span>`;
     renderActiveTab(true);
-    fetchCryptoHistory();
+    if (trackedCoins.length) fetchCryptoHistory();
     if (notify) showToast('Курсы обновлены');
   } catch (e) {
     if (st) st.innerHTML = '<span class="live-status error"><span class="status-dot"></span>Офлайн-курсы</span>';
