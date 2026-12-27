@@ -1338,6 +1338,11 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   width: 100%;
   height: 184px;
 }
+.chart-donut-canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
 .chart-donut-center {
   position: absolute;
   inset: 0;
@@ -2052,7 +2057,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     <div class="card card-elevated">
       <div class="card-title"><h3>Структура трат</h3></div>
       <div class="chart-donut-wrap">
-        <canvas id="currentMonthChart"></canvas>
+        <div class="chart-donut-canvas"><canvas id="currentMonthChart"></canvas></div>
         <div class="chart-donut-center" id="current-month-center"></div>
       </div>
       <div id="current-month-expenses-list" style="margin-top:14px"></div>
@@ -2091,7 +2096,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     <div class="card card-elevated">
       <div class="card-title"><h3>Распределение</h3></div>
       <div class="chart-donut-wrap">
-        <canvas id="accountsChart"></canvas>
+        <div class="chart-donut-canvas"><canvas id="accountsChart"></canvas></div>
         <div class="chart-donut-center" id="accounts-chart-center"></div>
       </div>
       <div id="accounts-distribution-list" style="margin-top:14px"></div>
@@ -2845,9 +2850,13 @@ Chart.defaults.font.size = 11;
 Chart.defaults.plugins.legend.display = false;
 Chart.defaults.responsive = true;
 Chart.defaults.maintainAspectRatio = false;
-Chart.defaults.animation = { duration: 240 };
-Chart.defaults.elements.point.hitRadius = 18;
-Chart.defaults.elements.point.hoverRadius = 5;
+if (Chart.defaults.animation && typeof Chart.defaults.animation === 'object') {
+  Chart.defaults.animation.duration = 240;
+}
+if (Chart.defaults.elements && Chart.defaults.elements.point) {
+  Chart.defaults.elements.point.hitRadius = 18;
+  Chart.defaults.elements.point.hoverRadius = 5;
+}
 
 const chartColors = ['#007AFF', '#34C759', '#FF9500', '#FF3B30', '#5856D6', '#AF52DE', '#30B0C7', '#FF2D55', '#5AC8FA', '#A2845E', '#32ADE6', '#FFD60A'];
 
@@ -2905,7 +2914,7 @@ function getMobileTooltipConfig({ unit = 'rub', signed = false, displayCurrency 
         const raw = isDonut ? ctx.parsed : (ctx.parsed?.y ?? ctx.raw);
         if (raw === null || raw === undefined || !isFinite(raw)) return '';
         const prefix = isDonut
-          ? (ctx.label ? `${ctx.label}: ` : '')
+          ? ''
           : (ctx.dataset.label ? `${ctx.dataset.label}: ` : '');
         if (dsUnit === 'count') {
           return `${prefix}${Math.round(raw)} пок.`;
@@ -4452,12 +4461,19 @@ function switchTab(tab, btn) {
   window.scrollTo(0, 0);
 
   const forceAccounts = tab === 'accounts' && !charts.accounts;
+  cancelAnimationFrame(tabRenderRaf);
   if (dirtyTabs[tab] || forceAccounts) {
-    cancelAnimationFrame(tabRenderRaf);
     tabRenderRaf = requestAnimationFrame(() => {
       if (activeTab === tab) {
         renderTabIfNeeded(tab, forceAccounts);
       }
+    });
+  } else {
+    tabRenderRaf = requestAnimationFrame(() => {
+      if (activeTab !== tab) return;
+      Object.values(charts).forEach(ch => {
+        if (ch && ch.canvas && ch.canvas.offsetWidth > 0 && ch.canvas.offsetHeight > 0) ch.resize();
+      });
     });
   }
 }
@@ -4610,11 +4626,12 @@ function renderDashboard() {
           data: ea.length ? ea.map(e => e.val) : [1],
           backgroundColor: ea.length ? chartColors : [getComputedStyle(document.documentElement).getPropertyValue('--fill').trim()],
           borderWidth: 0,
-          hoverOffset: ea.length ? 4 : 0,
+          hoverOffset: 0,
           cutout: '74%'
         }]
       },
       options: {
+        interaction: { mode: 'nearest', intersect: true },
         plugins: {
           legend: { display: false },
           tooltip: ea.length ? getMobileTooltipConfig({ unit: 'rub' }) : { enabled: false }
@@ -4948,11 +4965,12 @@ function initAccountsChart() {
         data: hasData ? items.map(x => x.val) : [1],
         backgroundColor: hasData ? chartColors : [getComputedStyle(document.documentElement).getPropertyValue('--fill').trim()],
         borderWidth: 0,
-        hoverOffset: hasData ? 4 : 0,
+        hoverOffset: 0,
         cutout: '74%'
       }]
     },
     options: {
+      interaction: { mode: 'nearest', intersect: true },
       plugins: {
         legend: { display: false },
         tooltip: hasData ? getMobileTooltipConfig({ unit: 'rub', displayCurrency: true }) : { enabled: false }
@@ -6483,7 +6501,6 @@ function initAnalytics() {
     b.onclick = () => setAnalyticsPeriod(b.dataset.period);
   });
   renderAnalyticsSection(currentAnalyticsSection);
-  updateDeepCharts();
 }
 
 function renderAnalyticsSection(sec) {
