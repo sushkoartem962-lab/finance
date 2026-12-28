@@ -2074,11 +2074,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     </div>
 
     <div class="card card-elevated">
-      <div class="card-title"><h3>Активность месяца</h3></div>
-      <div class="chart-container"><canvas id="dailyExpensesChart"></canvas></div>
-    </div>
-
-    <div class="card card-elevated">
       <div class="card-title">
         <h3>Последние операции</h3>
         <button class="btn-ghost" onclick="switchTab('history')">Все</button>
@@ -4905,52 +4900,6 @@ function renderDashboard() {
         plugins: {
           legend: { display: false },
           tooltip: ea.length ? getMobileTooltipConfig({ unit: 'rub' }) : { enabled: false }
-        }
-      }
-    });
-  }
-
-  const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const dl = [];
-  const dd = [];
-  for (let i = 1; i <= dim; i++) {
-    dl.push(String(i));
-    const ds = `${mp}-${String(i).padStart(2, '0')}`;
-    dd.push(idx.byPrefix.get(ds)?.exp || 0);
-  }
-  const cs = getComputedStyle(document.documentElement);
-  const blueCol = cs.getPropertyValue('--blue').trim();
-  const barMuted = cs.getPropertyValue('--surface-3').trim();
-  const shortMonth = now.toLocaleDateString('ru-RU', { month: 'short' });
-
-  if (charts.dailyExpenses) charts.dailyExpenses.destroy();
-  const deCanvas = document.getElementById('dailyExpensesChart');
-  if (deCanvas) {
-    charts.dailyExpenses = new Chart(deCanvas.getContext('2d'), {
-      type: 'bar',
-      data: {
-        labels: dl,
-        datasets: [{
-          label: 'Траты',
-          data: dd,
-          backgroundColor: c => c.dataIndex === now.getDate() - 1 ? blueCol : barMuted,
-          borderRadius: 5,
-          borderSkipped: false,
-          maxBarThickness: 12
-        }]
-      },
-      options: {
-        interaction: { mode: 'index', intersect: false },
-        plugins: {
-          legend: { display: false },
-          tooltip: getMobileTooltipConfig({
-            unit: 'rub',
-            titleFn: items => items[0] ? `${items[0].label} ${shortMonth}` : ''
-          })
-        },
-        scales: {
-          x: getMobileXAxis(7),
-          y: getMobileYAxis({ unit: 'rub', beginAtZero: true })
         }
       }
     });
