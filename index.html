@@ -4231,7 +4231,7 @@ function showTransactionModal(txId = null) {
       <div class="input-group" style="margin-bottom:10px">
         <label class="input-label" id="tx-amount-label">Сумма</label>
         <div class="tx-amount-box">
-          <button type="button" class="tx-sign-btn" id="tx-sign-btn" onmousedown="event.preventDefault()" onclick="toggleAmountSign()" title="Изменить знак (±)" aria-label="Изменить знак суммы">±</button>
+          <button type="button" class="tx-sign-btn" id="tx-sign-btn" style="display:${tV === 'income' ? 'inline-flex' : 'none'}" onmousedown="event.preventDefault()" onclick="toggleAmountSign()" title="Изменить знак (±)" aria-label="Изменить знак суммы">±</button>
           <input type="text" inputmode="decimal" class="tx-amount-input" id="tx-amount" placeholder="0" value="${aV}">
           <span class="tx-amount-unit" id="tx-amount-unit">₽</span>
         </div>
@@ -4391,7 +4391,7 @@ function updateModalForm() {
   const ar = document.getElementById('tx-account-to-row');
   const at = document.getElementById('tx-account-to');
   const signBtn = document.getElementById('tx-sign-btn');
-  if (signBtn) signBtn.style.display = t === 'transfer' ? 'none' : 'inline-flex';
+  if (signBtn) signBtn.style.display = t === 'income' ? 'inline-flex' : 'none';
 
   if (t === 'transfer') {
     cr.style.display = 'none';
