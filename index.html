@@ -1774,25 +1774,11 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   border-radius: 8px;
 }
 
-.quick-amt-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
-.quick-amt-chip {
-  padding: 5px 10px;
-  border-radius: 100px;
-  border: none;
-  background: var(--fill);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  font-family: inherit;
-}
-.quick-amt-chip:active { transform: scale(0.94); background: var(--blue-soft); color: var(--blue); }
-
 /* MOBILE-FIRST TRANSACTION MODAL */
 .tx-amount-box {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 11px 15px;
   border-radius: 15px;
   background: var(--fill);
@@ -1803,6 +1789,38 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background: var(--surface);
   border-color: var(--blue);
   box-shadow: 0 0 0 3.5px var(--blue-soft);
+}
+.tx-sign-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 0.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  font-family: inherit;
+  touch-action: manipulation;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+.tx-sign-btn:active { transform: scale(0.92); }
+.tx-amount-box:focus-within .tx-sign-btn:not(.active) {
+  background: var(--fill);
+  border-color: transparent;
+  box-shadow: none;
+}
+.tx-sign-btn.active {
+  background: var(--blue-soft);
+  color: var(--blue);
+  border-color: transparent;
+  box-shadow: none;
 }
 .tx-amount-input {
   flex: 1;
@@ -4144,7 +4162,15 @@ function getTxRub(t) {
 }
 
 /* ============ TRANSACTION MODAL & LOGIC ============ */
+function syncAmountSignBtn() {
+  const btn = document.getElementById('tx-sign-btn');
+  const inp = document.getElementById('tx-amount');
+  if (!btn || !inp) return;
+  btn.classList.toggle('active', inp.value.trim().startsWith('-'));
+}
+
 function updateCalcPreview() {
+  syncAmountSignBtn();
   const inp = document.getElementById('tx-amount');
   const prev = document.getElementById('tx-calc-preview');
   if (!inp || !prev) return;
@@ -4171,20 +4197,10 @@ function toggleAmountSign() {
   if (!v) { inp.value = '-'; }
   else if (v.startsWith('-')) { inp.value = v.slice(1); }
   else { inp.value = '-' + v; }
+  haptic(6);
   updateCalcPreview();
   syncCrossTransferAmount('from');
   inp.focus();
-}
-
-function addQuickAmt(delta) {
-  const inp = document.getElementById('tx-amount');
-  if (!inp) return;
-  const cur = parseNum(inp.value);
-  const next = (isNaN(cur) ? 0 : cur) + delta;
-  inp.value = next;
-  updateCalcPreview();
-  syncCrossTransferAmount('from');
-  haptic(6);
 }
 
 function showTransactionModal(txId = null) {
@@ -4215,17 +4231,11 @@ function showTransactionModal(txId = null) {
       <div class="input-group" style="margin-bottom:10px">
         <label class="input-label" id="tx-amount-label">Сумма</label>
         <div class="tx-amount-box">
+          <button type="button" class="tx-sign-btn" id="tx-sign-btn" onmousedown="event.preventDefault()" onclick="toggleAmountSign()" title="Изменить знак (±)" aria-label="Изменить знак суммы">±</button>
           <input type="text" inputmode="decimal" class="tx-amount-input" id="tx-amount" placeholder="0" value="${aV}">
           <span class="tx-amount-unit" id="tx-amount-unit">₽</span>
         </div>
         <div class="calc-preview" id="tx-calc-preview"></div>
-        <div class="quick-amt-row">
-          <button type="button" class="quick-amt-chip" onclick="toggleAmountSign()">±</button>
-          <button type="button" class="quick-amt-chip" onclick="addQuickAmt(100)">+100</button>
-          <button type="button" class="quick-amt-chip" onclick="addQuickAmt(500)">+500</button>
-          <button type="button" class="quick-amt-chip" onclick="addQuickAmt(1000)">+1 000</button>
-          <button type="button" class="quick-amt-chip" onclick="addQuickAmt(5000)">+5 000</button>
-        </div>
       </div>
       <div class="input-group" id="tx-amount-to-row" style="display:none;margin-bottom:10px">
         <div class="flex justify-between items-center">
@@ -4380,6 +4390,8 @@ function updateModalForm() {
   const af = document.getElementById('tx-account');
   const ar = document.getElementById('tx-account-to-row');
   const at = document.getElementById('tx-account-to');
+  const signBtn = document.getElementById('tx-sign-btn');
+  if (signBtn) signBtn.style.display = t === 'transfer' ? 'none' : 'inline-flex';
 
   if (t === 'transfer') {
     cr.style.display = 'none';
